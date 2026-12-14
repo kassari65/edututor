@@ -5,8 +5,8 @@ tier: secondary_compact
 evaluation_scope: compact_eval
 description: >
   Biểu diễn từ (Word2Vec, GloVe), mô hình ngôn ngữ hồi tiếp (RNN/LM), cơ chế
-  Attention, Self-Attention, Multi-Head Attention, Transformer, BERT và tiền huấn
-  luyện LLM. Tích hợp kho chiến lược sư phạm gợi mở MathDial (Focus/Probing/Telling).
+  Attention, Self-Attention, Multi-Head Attention, Transformer, BERT và mô hình
+  ngôn ngữ lớn. Đối chiếu giữa phong cách học thuật (CS224n) và gợi mở trực quan (D2L).
 
 collections:
   knowledge: edututor_nlp_knowledge

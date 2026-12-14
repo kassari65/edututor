@@ -6,7 +6,7 @@ evaluation_scope: full_ablation_m1_m5
 description: >
   Các thuật toán Học máy cốt lõi: Hồi quy tuyến tính/Logistic, Gradient Descent,
   Naive Bayes, Support Vector Machines (SVM), Kernels, Bias-Variance và điều chuẩn
-  (Regularization). Môn trọng tâm để đánh giá đầy đủ M1–M5 và so sánh 2 Persona giảng viên.
+  (Regularization). Đối chiếu phong cách trực giác xác suất (CS229) và hình học (CS4780).
 
 collections:
   knowledge: edututor_ml_knowledge

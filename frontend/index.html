@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EduTutor AI — Nền tảng Trợ giảng Cá nhân hóa Persona-Aware RAG</title>
+  <title>EduTutor — Trợ giảng Học tập Cá nhân hóa</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -18,516 +18,218 @@
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <!-- Top Amber Announcement Strip (AutoDL signature ribbon) -->
-  <div class="announcement-bar">
+  <!-- Subtle Top Amber Notice Ribbon (AutoDL visual signature) -->
+  <div class="announcement-bar" id="announcementBar">
     <div class="container announcement-inner">
-      <span class="announcement-pill">THÔNG BÁO</span>
+      <span class="announcement-pill">LƯU Ý</span>
       <span id="announcementText">
-        EduTutor AI Local đang sẵn sàng · 3 môn AI (Machine Learning, Deep Learning, NLP/LLM) · 6 Persona giảng viên · Kiểm chứng 2 tầng (Groundedness + Python/NumPy) · Lưu ý: Hệ thống mô phỏng AI từ tài liệu học thuật công khai.
+        EduTutor hỗ trợ ôn tập &amp; giải bài tập theo phong cách giảng viên từ tài liệu học thuật công khai (CS229, CS4780, CS231n, D2L, CS224n).
       </span>
     </div>
   </div>
 
-  <!-- Primary Royal Blue Header -->
+  <!-- Clean Royal Blue Topbar (AutoDL signature header) -->
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="topbar-left">
-        <a href="#overview" class="brand" data-nav="overview">
+        <a href="#chat" class="brand" id="brandHomeLink">
           <svg class="brand-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <path d="M14 2L25 8.2V19.8L14 26L3 19.8V8.2L14 2Z" stroke="white" stroke-width="2" fill="rgba(255,255,255,0.14)"/>
-            <path d="M14 2V14M14 14L25 8.2M14 14L3 8.2M14 14V26" stroke="white" stroke-width="1.6" stroke-opacity="0.85"/>
+            <path d="M14 2L25 8.2V19.8L14 26L3 19.8V8.2L14 2Z" stroke="white" stroke-width="2" fill="rgba(255,255,255,0.16)"/>
+            <path d="M14 2V14M14 14L25 8.2M14 14L3 8.2M14 14V26" stroke="white" stroke-width="1.5" stroke-opacity="0.88"/>
           </svg>
           <span class="brand-name">EduTutor</span>
         </a>
-        <nav class="nav-links" aria-label="Điều hướng chính">
-          <button class="nav-item active" data-tab="overview">Tổng quan</button>
-          <button class="nav-item" data-tab="catalog">Kho Giảng viên</button>
-          <button class="nav-item" data-tab="tutor">Phòng học AI</button>
-          <button class="nav-item" data-tab="compare">So sánh 2 Persona</button>
-          <a class="nav-item nav-external" href="/docs" target="_blank" rel="noopener">Tài liệu API ↗</a>
+
+        <nav class="nav-links" aria-label="Điều hướng">
+          <button class="nav-item active" data-tab="chat">Trợ giảng Chat</button>
+          <button class="nav-item" data-tab="compare">So sánh 2 Giảng viên</button>
+          <button class="nav-item" data-tab="catalog">Môn học &amp; Giảng viên</button>
         </nav>
       </div>
 
       <div class="topbar-right">
-        <div class="status-chip" id="healthChip" title="Trạng thái Backend & Ollama">
+        <div class="status-chip" id="healthChip">
           <span class="status-dot" id="healthDot"></span>
-          <span id="healthText">Đang kiểm tra...</span>
+          <span id="healthText">Đang kết nối...</span>
         </div>
-        <button class="btn-auth-nav" id="openAuthModalBtn" type="button">
-          <span id="authBtnLabel">Nhập API Key</span>
-        </button>
+        <button class="btn-new-chat-top" id="topNewChatBtn" type="button">+ Cuộc trò chuyện mới</button>
       </div>
     </div>
   </header>
 
-  <!-- ==================== TAB 1: OVERVIEW (AutoDL Landing Vibe) ==================== -->
-  <main id="tab-overview" class="tab-panel active">
-    <section class="hero">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <div class="hero-eyebrow">Personalized LLM · Dual-Retrieval RAG · Multi-Subject</div>
-          <h1 class="hero-title">EduTutor AI Trợ giảng</h1>
-          <p class="hero-subtitle">
-            Chuẩn tri thức · Đúng phương pháp giảng viên · Kiểm chứng toán học bằng code
-          </p>
-          <div class="hero-actions">
-            <button class="btn-hero-primary" data-goto="tutor">Bắt đầu học ngay</button>
-            <button class="btn-hero-outline" data-goto="compare">So sánh 2 Persona</button>
+  <!-- ==================== TAB 1 (DEFAULT): CHATBOT TRỢ GIẢNG ==================== -->
+  <main id="tab-chat" class="tab-panel active">
+    <div class="container chat-shell">
+      <!-- Left Sidebar: Subject, Lecturer, Study Style, History -->
+      <aside class="chat-sidebar">
+        <div class="sidebar-card">
+          <div class="sidebar-section">
+            <div class="sidebar-label">Chọn môn học</div>
+            <div class="subject-pills" id="sidebarSubjectPills">
+              <div class="skeleton-line">Đang tải môn học...</div>
+            </div>
           </div>
-          <div class="hero-metrics" id="heroMetrics">
-            <span><strong>3</strong> môn AI chuyên sâu</span>
-            <span class="sep">·</span>
-            <span><strong>6</strong> hồ sơ Persona</span>
-            <span class="sep">·</span>
-            <span><strong id="heroChunkCount">912</strong> Knowledge Chunks</span>
+
+          <div class="sidebar-section">
+            <div class="sidebar-label">Chọn giảng viên hướng dẫn</div>
+            <div class="lecturer-list" id="sidebarLecturerList">
+              <div class="skeleton-line">Đang tải giảng viên...</div>
+            </div>
           </div>
-        </div>
 
-        <!-- Custom Isometric 3D Cloud Illustration (AutoDL visual motif) -->
-        <div class="hero-art" aria-hidden="true">
-          <svg viewBox="0 0 540 340" fill="none" xmlns="http://www.w3.org/2000/svg" class="iso-svg">
-            <defs>
-              <linearGradient id="plateTop" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
-                <stop offset="100%" stop-color="#D7E6FF" stop-opacity="0.92"/>
-              </linearGradient>
-              <linearGradient id="plateSideL" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="#9DC0FF" stop-opacity="0.88"/>
-                <stop offset="100%" stop-color="#5B8EFF" stop-opacity="0.72"/>
-              </linearGradient>
-              <linearGradient id="plateSideR" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="#7BA7FF" stop-opacity="0.85"/>
-                <stop offset="100%" stop-color="#3B72F6" stop-opacity="0.7"/>
-              </linearGradient>
-              <linearGradient id="pedestal" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#6FA0FF" stop-opacity="0.32"/>
-                <stop offset="100%" stop-color="#1E4ED8" stop-opacity="0.08"/>
-              </linearGradient>
-              <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="8" result="blur"/>
-                <feComposite in="SourceGraphic" in2="blur" operator="over"/>
-              </filter>
-            </defs>
-
-            <!-- Isometric base platform -->
-            <polygon points="270,56 490,170 270,295 50,170" fill="url(#pedestal)" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
-            <polygon points="50,170 270,295 270,322 50,197" fill="rgba(16,47,160,0.26)"/>
-            <polygon points="490,170 270,295 270,322 490,197" fill="rgba(12,35,126,0.34)"/>
-
-            <!-- Subtle isometric grid lines -->
-            <g stroke="rgba(255,255,255,0.14)" stroke-width="1">
-              <line x1="125" y1="131" x2="345" y2="252"/>
-              <line x1="198" y1="93" x2="418" y2="212"/>
-              <line x1="125" y1="212" x2="345" y2="93"/>
-              <line x1="198" y1="252" x2="418" y2="131"/>
-            </g>
-
-            <!-- Glowing connectors between nodes -->
-            <path d="M210 170 L325 112" stroke="#B6D3FF" stroke-width="2" stroke-dasharray="4 4"/>
-            <path d="M210 170 L340 232" stroke="#B6D3FF" stroke-width="2" stroke-dasharray="4 4"/>
-            <circle cx="268" cy="141" r="3.5" fill="#FFFFFF"/>
-            <circle cx="275" cy="201" r="3.5" fill="#FFFFFF"/>
-
-            <!-- Node 1 (Top-right): Knowledge Base / BGE-M3 -->
-            <g class="iso-float-slow">
-              <polygon points="348,68 416,104 348,140 280,104" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.4)"/>
-              <polygon points="348,46 404,76 348,106 292,76" fill="url(#plateTop)"/>
-              <polygon points="292,76 348,106 348,128 292,98" fill="url(#plateSideL)"/>
-              <polygon points="404,76 348,106 348,128 404,98" fill="url(#plateSideR)"/>
-              <text x="348" y="80" text-anchor="middle" fill="#1D4ED8" font-size="12" font-weight="700" font-family="Inter, sans-serif">RAG KB</text>
-            </g>
-
-            <!-- Node 2 (Center-left main): Qwen3 8B + Persona -->
-            <g class="iso-float">
-              <polygon points="184,126 266,170 184,214 102,170" fill="rgba(255,255,255,0.18)" stroke="rgba(255,255,255,0.48)"/>
-              <polygon points="184,96 250,132 184,168 118,132" fill="url(#plateTop)" filter="url(#softGlow)"/>
-              <polygon points="118,132 184,168 184,196 118,160" fill="url(#plateSideL)"/>
-              <polygon points="250,132 184,168 184,196 250,160" fill="url(#plateSideR)"/>
-              <text x="184" y="137" text-anchor="middle" fill="#1E40AF" font-size="13" font-weight="700" font-family="Inter, sans-serif">LLM + Persona</text>
-            </g>
-
-            <!-- Node 3 (Bottom-right): Math Verifier -->
-            <g class="iso-float-delay">
-              <polygon points="362,186 430,222 362,258 294,222" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.4)"/>
-              <polygon points="362,164 418,194 362,224 306,194" fill="url(#plateTop)"/>
-              <polygon points="306,194 362,224 362,246 306,216" fill="url(#plateSideL)"/>
-              <polygon points="418,194 362,224 362,246 418,216" fill="url(#plateSideR)"/>
-              <text x="362" y="198" text-anchor="middle" fill="#1D4ED8" font-size="12" font-weight="700" font-family="Inter, sans-serif">Verify</text>
-            </g>
-          </svg>
-        </div>
-      </div>
-    </section>
-
-    <!-- 4-Column Feature Strip (AutoDL white band under hero) -->
-    <section class="feature-strip">
-      <div class="container feature-strip-grid">
-        <div class="feature-item">
-          <div class="feature-title">Dual Retrieval tách biệt</div>
-          <div class="feature-desc">Knowledge (BM25 + BGE-M3) và Persona rerank độc lập</div>
-        </div>
-        <div class="feature-item">
-          <div class="feature-title">Cross-lingual Việt → Anh</div>
-          <div class="feature-desc">Hỏi đáp tiếng Việt trên giáo trình CS229, CS4780, CS231n, D2L</div>
-        </div>
-        <div class="feature-item">
-          <div class="feature-title">Kiểm chứng 2 tầng</div>
-          <div class="feature-desc">Đo Groundedness + chạy code NumPy/SymPy trong AST sandbox</div>
-        </div>
-        <div class="feature-item">
-          <div class="feature-title">Sẵn sàng Ablation M1–M5</div>
-          <div class="feature-desc">Chuyển đổi cấu hình thực nghiệm trực tiếp từng yêu cầu</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Subject Cards & Pipeline Overview Section (AutoDL lower pricing/spec block) -->
-    <section class="overview-cards-section">
-      <div class="container">
-        <div class="section-header">
-          <h2>Hệ thống Môn học &amp; Cấu hình Pipeline</h2>
-          <p>
-            Thiết kế đa môn dựa trên cấu hình YAML + Qdrant local. Dữ liệu sạch đã được kiểm chứng công thức LaTeX và đánh chỉ mục sẵn sàng.
-          </p>
-        </div>
-
-        <div class="subtabs">
-          <button class="subtab-btn active" data-overview-subtab="subjects">3 Môn AI chuyên sâu</button>
-          <button class="subtab-btn" data-overview-subtab="ablation">Ma trận thực nghiệm M1 → M5</button>
-        </div>
-
-        <div id="overviewSubjectsGrid" class="overview-cards-grid">
-          <!-- Populated dynamically from GET /api/v1/tutor/subjects -->
-          <div class="empty-state">Đang tải danh sách môn học từ backend...</div>
-        </div>
-
-        <div id="overviewAblationTable" class="ablation-card hidden">
-          <table class="spec-table">
-            <thead>
-              <tr>
-                <th>Cấu hình</th>
-                <th>Knowledge RAG</th>
-                <th>Hybrid BM25 + Rerank</th>
-                <th>Persona Profile</th>
-                <th>Persona Exemplars</th>
-                <th>Sư phạm MathDial</th>
-                <th>Verify (Code + Ground)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>M1 — Baseline LLM</strong></td>
-                <td><span class="badge-no">Tắt</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-              </tr>
-              <tr>
-                <td><strong>M2 — Standard RAG</strong></td>
-                <td><span class="badge-yes">Dense</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-              </tr>
-              <tr>
-                <td><strong>M3 — Persona Prompt RAG</strong></td>
-                <td><span class="badge-yes">Bật</span></td>
-                <td><span class="badge-yes">Bật</span></td>
-                <td><span class="badge-yes">Bật</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-              </tr>
-              <tr>
-                <td><strong>M4 — Dual Retrieval RAG</strong></td>
-                <td><span class="badge-yes">Bật</span></td>
-                <td><span class="badge-yes">Bật</span></td>
-                <td><span class="badge-yes">Bật</span></td>
-                <td><span class="badge-yes">Bật</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-                <td><span class="badge-no">Tắt</span></td>
-              </tr>
-              <tr class="row-highlight">
-                <td><strong>M5 — Proposed EduTutor</strong></td>
-                <td><span class="badge-yes">Bật</span></td>
-                <td><span class="badge-yes">Bật</span></td>
-                <td><span class="badge-yes">Bật</span></td>
-                <td><span class="badge-yes">Bật</span></td>
-                <td><span class="badge-yes">Bật</span></td>
-                <td><span class="badge-yes">Bật</span></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- ==================== TAB 2: CATALOG (AutoDL Image 2 Filter Matrix + Spec Rows) ==================== -->
-  <main id="tab-catalog" class="tab-panel">
-    <div class="container console-container">
-      <div class="console-notice">
-        <span class="notice-icon">ⓘ</span>
-        <span>
-          Tất cả hồ sơ giảng viên dưới đây là hệ thống mô phỏng AI dựa trên tài liệu học thuật công khai (CS229, CS4780, CS231n, D2L, CS224n &amp; MathDial), không đại diện cho phát ngôn thực tế của giảng viên.
-        </span>
-      </div>
-
-      <!-- AutoDL Image 2 Filter Matrix Card -->
-      <section class="filter-matrix-card">
-        <div class="filter-row">
-          <div class="filter-label">Chế độ Pipeline:</div>
-          <div class="filter-pills" id="catalogModePills">
-            <button class="filter-pill" data-mode="M1">M1 Baseline</button>
-            <button class="filter-pill" data-mode="M2">M2 Standard RAG</button>
-            <button class="filter-pill" data-mode="M3">M3 +Persona</button>
-            <button class="filter-pill" data-mode="M4">M4 +Dual Retrieval</button>
-            <button class="filter-pill active" data-mode="M5">M5 Proposed Full</button>
-          </div>
-        </div>
-        <div class="filter-row">
-          <div class="filter-label">Chọn môn học:</div>
-          <div class="filter-pills" id="catalogSubjectPills">
-            <button class="filter-pill active" data-subject="all">Tất cả (3 môn)</button>
-            <button class="filter-pill" data-subject="machine_learning">Machine Learning</button>
-            <button class="filter-pill" data-subject="deep_learning">Deep Learning</button>
-            <button class="filter-pill" data-subject="nlp_llm">NLP &amp; LLM</button>
-          </div>
-        </div>
-        <div class="filter-row">
-          <div class="filter-label">Mô-đun bật:</div>
-          <div class="filter-checks">
-            <label class="check-item"><input type="checkbox" id="chkVerifyGlobal" checked /> Kiểm chứng 2 tầng (Groundedness + Python Math)</label>
-            <label class="check-item"><input type="checkbox" checked disabled /> Cross-lingual BGE-M3 + BM25</label>
-            <label class="check-item"><input type="checkbox" checked disabled /> MathDial Scaffolding (444 lượt)</label>
-          </div>
-        </div>
-      </section>
-
-      <!-- AutoDL Dense Horizontal Spec Rows -->
-      <section id="catalogPersonaList" class="spec-row-list">
-        <div class="empty-state">Nhập API Key hoặc đang tải danh sách giảng viên...</div>
-      </section>
-    </div>
-  </main>
-
-  <!-- ==================== TAB 3: AI TUTOR WORKSPACE ==================== -->
-  <main id="tab-tutor" class="tab-panel">
-    <div class="container console-container">
-      <!-- Compact AutoDL-style Control Bar -->
-      <section class="filter-matrix-card compact-bar">
-        <div class="control-bar-grid">
-          <div class="control-field">
-            <label for="tutorSubjectSelect">Môn học</label>
-            <select id="tutorSubjectSelect" class="form-select"></select>
-          </div>
-          <div class="control-field">
-            <label for="tutorPersonaSelect">Giảng viên (Persona)</label>
-            <select id="tutorPersonaSelect" class="form-select"></select>
-          </div>
-          <div class="control-field">
-            <label for="tutorModeSelect">Cấu hình thực nghiệm</label>
-            <select id="tutorModeSelect" class="form-select">
-              <option value="M5" selected>M5 — Proposed (Full + Verify)</option>
-              <option value="M4">M4 — Dual Retrieval RAG</option>
-              <option value="M3">M3 — Persona Prompt RAG</option>
-              <option value="M2">M2 — Standard RAG</option>
-              <option value="M1">M1 — Baseline LLM</option>
-            </select>
-          </div>
-          <div class="control-field control-toggle">
-            <label>Kiểm chứng 2 tầng</label>
-            <label class="switch-inline">
-              <input type="checkbox" id="tutorVerifyCheck" checked />
-              <span>Grounded + NumPy</span>
-            </label>
+          <div class="sidebar-section">
+            <div class="sidebar-label">Cách trả lời</div>
+            <div class="mode-selector" id="studyModeSelector">
+              <button type="button" class="mode-btn active" data-study-mode="standard">
+                <span class="mode-title">Giải thích &amp; Giải bài</span>
+                <span class="mode-sub">Đủ bước, có kiểm tra phép tính</span>
+              </button>
+              <button type="button" class="mode-btn" data-study-mode="socratic">
+                <span class="mode-title">Gợi ý từng bước</span>
+                <span class="mode-sub">Hỏi dẫn dắt, không lộ đáp án ngay</span>
+              </button>
+              <button type="button" class="mode-btn" data-study-mode="fast">
+                <span class="mode-title">Trả lời nhanh</span>
+                <span class="mode-sub">Ngắn gọn, phản hồi nhanh nhất</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        <div class="preset-row">
-          <span class="preset-label">Câu hỏi thử nhanh:</span>
-          <div id="tutorPresets" class="preset-chips"></div>
+        <div class="sidebar-card history-card">
+          <div class="history-head">
+            <span class="sidebar-label" style="margin:0">Lịch sử gần đây</span>
+            <button class="btn-link" id="clearHistoryBtn" type="button">Xóa</button>
+          </div>
+          <div class="history-list" id="chatHistoryList">
+            <div class="history-empty">Chưa có câu hỏi nào.</div>
+          </div>
         </div>
-      </section>
+      </aside>
 
-      <!-- 2-Column Workspace: Main Chat + Right RAG Inspector -->
-      <div class="workspace-grid">
-        <section class="chat-panel">
-          <div class="chat-header">
+      <!-- Main Chatbot Window -->
+      <section class="chat-stage">
+        <div class="stage-header">
+          <div class="stage-lecturer">
+            <div class="lecturer-avatar" id="activeLecturerAvatar">AN</div>
             <div>
-              <strong id="activeTutorTitle">Chọn môn học &amp; giảng viên</strong>
-              <div class="chat-disclaimer" id="activeTutorDisclaimer"></div>
-            </div>
-            <button class="btn-subtle" id="clearChatBtn" type="button">Xóa hội thoại</button>
-          </div>
-
-          <div class="chat-messages" id="chatMessages">
-            <div class="chat-welcome">
-              <div class="welcome-title">Chào bạn đến với Phòng học AI EduTutor</div>
-              <p>
-                Chọn một câu hỏi gợi ý phía trên hoặc nhập câu hỏi tiếng Việt/tiếng Anh về
-                <strong>Machine Learning</strong>, <strong>Deep Learning</strong>, hay <strong>NLP/LLM</strong>.
-                Hệ thống sẽ tự phân tích ý định, truy xuất kép (Knowledge + Persona), trích dẫn nguồn <code>[S1..S3]</code>
-                và chạy code Python/NumPy để kiểm chứng bài tập tính toán.
-              </p>
+              <div class="stage-title" id="activeLecturerName">Đang tải trợ giảng...</div>
+              <div class="stage-sub" id="activeLecturerSub">Chọn môn học và bắt đầu đặt câu hỏi</div>
             </div>
           </div>
+          <div class="stage-actions">
+            <button class="btn-subtle" id="quickCompareBtn" type="button">So sánh với giảng viên khác</button>
+            <button class="btn-subtle" id="clearChatBtn" type="button">Làm mới</button>
+          </div>
+        </div>
 
-          <form class="chat-composer" id="chatForm">
+        <div class="chat-feed" id="chatFeed">
+          <div class="welcome-box" id="chatWelcome">
+            <div class="welcome-badge">Trợ giảng học tập 24/7</div>
+            <h1 class="welcome-heading" id="welcomeHeading">Hôm nay bạn muốn ôn tập chủ đề nào?</h1>
+            <p class="welcome-desc" id="welcomeDesc">
+              Đặt câu hỏi về khái niệm, công thức, bài tập tính toán hoặc gửi bài làm của bạn để được hướng dẫn theo đúng phong cách giảng viên và trích dẫn giáo trình.
+            </p>
+            <div class="starter-grid" id="starterGrid"></div>
+          </div>
+        </div>
+
+        <form class="composer-bar" id="chatForm">
+          <div class="composer-input-wrap">
             <textarea
               id="chatInput"
-              rows="2"
-              placeholder="Nhập câu hỏi môn học... (VD: Trong SVM với w = [3, 4], b = -1, tính lề hình học γ = 1 / ||w||_2)"
+              rows="1"
+              placeholder="Nhập câu hỏi bài học hoặc bài tập cần giải... (Enter để gửi, Shift + Enter xuống dòng)"
               required
             ></textarea>
-            <button class="btn-primary" id="chatSendBtn" type="submit">Gửi câu hỏi</button>
-          </form>
-        </section>
-
-        <!-- Right Technical Inspector -->
-        <aside class="inspector-panel">
-          <div class="inspector-card">
-            <div class="inspector-title">Phân tích truy vấn &amp; Độ trễ</div>
-            <div id="inspectorQueryBox" class="inspector-body muted">
-              Gửi câu hỏi để xem ý định (Intent), câu truy vấn tiếng Anh cho BM25, chiến lược sư phạm và thời gian xử lý từng tầng.
-            </div>
+            <button class="btn-send" id="chatSendBtn" type="submit">
+              <span>Gửi</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
           </div>
-
-          <div class="inspector-card">
-            <div class="inspector-title">Kiểm chứng 2 tầng (Verification)</div>
-            <div id="inspectorVerifyBox" class="inspector-body muted">
-              Chưa có dữ liệu kiểm chứng.
-            </div>
+          <div class="composer-foot" id="composerDisclaimer">
+            Câu trả lời kèm trích dẫn giáo trình và tự động đối chiếu số học với bài toán tính tay.
           </div>
-
-          <div class="inspector-card">
-            <div class="inspector-title">Nguồn trích dẫn (Knowledge DB)</div>
-            <div id="inspectorCitationsBox" class="inspector-body muted">
-              Chưa có tài liệu truy xuất.
-            </div>
-          </div>
-
-          <div class="inspector-card">
-            <div class="inspector-title">Bài giảng mẫu (Persona DB)</div>
-            <div id="inspectorExemplarsBox" class="inspector-body muted">
-              Chưa có ví dụ persona truy xuất.
-            </div>
-          </div>
-        </aside>
-      </div>
+        </form>
+      </section>
     </div>
   </main>
 
-  <!-- ==================== TAB 4: SIDE-BY-SIDE COMPARE 2 PERSONAS ==================== -->
+  <!-- ==================== TAB 2: SO SÁNH 2 GIẢNG VIÊN ==================== -->
   <main id="tab-compare" class="tab-panel">
-    <div class="container console-container">
-      <div class="console-notice">
-        <span class="notice-icon">ⓘ</span>
-        <span>
-          <strong>Thí nghiệm đối chứng có kiểm soát:</strong> Cả hai giảng viên đều nhận <strong>cùng 1 tập ngữ cảnh kiến thức [S1..S3]</strong> giống hệt nhau; chỉ thay đổi Hồ sơ Persona &amp; Persona Exemplars để thấy rõ sự khác biệt về phương pháp giảng dạy và ký hiệu.
-        </span>
+    <div class="container page-container">
+      <div class="page-head-banner">
+        <div>
+          <h2>So sánh 2 phong cách giảng dạy</h2>
+          <p>Gửi cùng một câu hỏi để xem hai giảng viên giải thích, chọn ký hiệu và tiếp cận bài toán khác nhau như thế nào.</p>
+        </div>
       </div>
 
-      <section class="filter-matrix-card">
+      <section class="filter-box">
         <form id="compareForm">
-          <div class="control-bar-grid">
-            <div class="control-field">
-              <label for="compareSubjectSelect">Chọn môn học so sánh</label>
-              <select id="compareSubjectSelect" class="form-select"></select>
-            </div>
-            <div class="control-field">
-              <label for="compareModeSelect">Cấu hình Pipeline</label>
-              <select id="compareModeSelect" class="form-select">
-                <option value="M5" selected>M5 — Proposed Full</option>
-                <option value="M4">M4 — Dual Retrieval</option>
-                <option value="M3">M3 — Persona Prompt</option>
-              </select>
-            </div>
-            <div class="control-field control-toggle">
-              <label>Kiểm chứng 2 tầng</label>
-              <label class="switch-inline">
-                <input type="checkbox" id="compareVerifyCheck" />
-                <span>Bật Verify (chậm hơn)</span>
-              </label>
-            </div>
-            <div class="control-field control-action">
-              <button class="btn-primary btn-block" id="compareRunBtn" type="submit">So sánh 2 Giảng viên</button>
-            </div>
+          <div class="filter-row">
+            <div class="filter-label">Môn học:</div>
+            <div class="filter-pills" id="compareSubjectPills"></div>
           </div>
-
-          <div class="compare-input-wrap">
+          <div class="compare-form-row">
             <input
               type="text"
               id="compareQuestionInput"
               class="form-input"
-              placeholder="Nhập 1 câu hỏi để so sánh 2 phong cách giảng viên..."
-              value="Giải thích trực giác và cách thiết lập bài toán Support Vector Machine (SVM)."
+              placeholder="Nhập câu hỏi muốn so sánh giữa 2 giảng viên..."
               required
             />
+            <button class="btn-primary" id="compareRunBtn" type="submit">Hỏi cả 2 giảng viên</button>
           </div>
-
-          <div class="preset-row">
-            <span class="preset-label">Gợi ý so sánh nhanh:</span>
-            <div id="comparePresets" class="preset-chips"></div>
+          <div class="compare-presets-row">
+            <span class="preset-tag-label">Câu hỏi gợi ý:</span>
+            <div class="preset-chips" id="comparePresets"></div>
           </div>
         </form>
       </section>
 
-      <!-- Shared Knowledge Context Banner -->
-      <section id="compareSharedBox" class="shared-context-card hidden"></section>
-
-      <!-- Side-by-side 2-Column Persona Results -->
       <section id="compareResultsGrid" class="compare-grid">
-        <div class="compare-placeholder">
-          Bấm <strong>So sánh 2 Giảng viên</strong> để xem hai phong cách trả lời cạnh nhau trên cùng một Knowledge Context.
+        <div class="compare-empty">
+          Chọn môn học và bấm <strong>Hỏi cả 2 giảng viên</strong> để xem hai câu trả lời đặt cạnh nhau.
         </div>
+      </section>
+
+      <section id="compareRefsBox" class="shared-refs-card hidden"></section>
+    </div>
+  </main>
+
+  <!-- ==================== TAB 3: MÔN HỌC & GIẢNG VIÊN (AutoDL Image 2 Layout) ==================== -->
+  <main id="tab-catalog" class="tab-panel">
+    <div class="container page-container">
+      <div class="notice-strip">
+        <span class="notice-icon">ⓘ</span>
+        <span>
+          Chọn môn học và giảng viên phù hợp với cách học của bạn. Bấm <strong>Bắt đầu học</strong> ở bất kỳ giảng viên nào để mở khung chat ngay.
+        </span>
+      </div>
+
+      <!-- AutoDL Image 2 Filter Matrix -->
+      <section class="filter-box">
+        <div class="filter-row">
+          <div class="filter-label">Lọc theo môn:</div>
+          <div class="filter-pills" id="catalogSubjectPills">
+            <button class="filter-pill active" data-subject="all">Tất cả (3 môn)</button>
+            <button class="filter-pill" data-subject="machine_learning">Học máy</button>
+            <button class="filter-pill" data-subject="deep_learning">Học sâu</button>
+            <button class="filter-pill" data-subject="nlp_llm">Xử lý Ngôn ngữ</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- AutoDL Dense Horizontal Lecturer Cards -->
+      <section id="catalogList" class="spec-list">
+        <div class="compare-empty">Đang tải danh sách môn học và giảng viên...</div>
       </section>
     </div>
   </main>
 
-  <!-- Floating Right Sidebar Utility (subtle AutoDL signature accent) -->
-  <div class="floating-dock">
-    <button class="dock-highlight" data-goto="compare" title="So sánh 2 Persona">
-      So sánh Persona
-    </button>
-    <button class="dock-btn" id="dockAuthBtn" title="Cấu hình API Key">🔑</button>
-    <a class="dock-btn" href="/docs" target="_blank" rel="noopener" title="Swagger API">API</a>
-  </div>
-
-  <!-- API Key Authentication Modal -->
-  <div class="modal-backdrop hidden" id="authModal">
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
-      <div class="modal-header">
-        <h3 id="authModalTitle">Xác thực Backend API Key</h3>
-        <button class="modal-close" id="closeAuthModalBtn" type="button" aria-label="Đóng">×</button>
-      </div>
-      <div class="modal-body">
-        <p class="modal-hint">
-          Nhập <code>APP_API_KEYS</code> trong file <code>.env</code> của server (gửi qua header <code>X-API-Key</code>).
-          Key chỉ lưu cục bộ trong <code>localStorage</code> trình duyệt, không bao giờ gắn cứng trong mã nguồn hay để lộ key LLM.
-        </p>
-        <label class="modal-label" for="apiKeyInput">Backend API Key (<code>X-API-Key</code>)</label>
-        <input
-          type="password"
-          id="apiKeyInput"
-          class="form-input"
-          placeholder="edu_..."
-          autocomplete="off"
-        />
-        <div class="modal-feedback" id="authModalFeedback"></div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn-subtle" id="clearApiKeyBtn" type="button">Xóa key</button>
-        <button class="btn-primary" id="saveApiKeyBtn" type="button">Lưu &amp; Kết nối</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Markdown + KaTeX rendering scripts (graceful fallback if offline) -->
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>

@@ -68,14 +68,14 @@ class AIService:
             pool=10.0,
         )
         self._http_client = httpx.AsyncClient(timeout=timeout)
+        llm_key = settings.llm_api_key.get_secret_value().strip()
         self._llm_client = AsyncOpenAI(
-            base_url=settings.llm_base_url,
-            api_key=settings.llm_api_key.get_secret_value(),
+            base_url=settings.llm_base_url.strip(),
+            api_key=llm_key,
             http_client=self._http_client,
             max_retries=1,
         )
 
-        llm_key = settings.llm_api_key.get_secret_value().strip()
         same_embed_endpoint = (
             settings.effective_embedding_base_url == settings.llm_base_url.strip()
             and settings.effective_embedding_api_key == llm_key

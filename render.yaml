@@ -13,11 +13,9 @@ services:
       - key: APP_ENV
         value: production
       - key: ENABLE_DOCS
-        value: "true"
+        value: "false"
       - key: AUTH_ENABLED
-        value: "true"
-      - key: APP_API_KEYS
-        sync: false
+        value: "false"
       - key: CORS_ALLOW_ORIGINS
         value: "*"
       - key: TRUST_PROXY_HEADERS
