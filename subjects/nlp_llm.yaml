@@ -1,0 +1,94 @@
+subject_id: nlp_llm
+display_name: "NLP & Large Language Models"
+display_name_vi: "Xử lý Ngôn ngữ Tự nhiên & LLM"
+tier: secondary_compact
+evaluation_scope: compact_eval
+description: >
+  Biểu diễn từ (Word2Vec, GloVe), mô hình ngôn ngữ hồi tiếp (RNN/LM), cơ chế
+  Attention, Self-Attention, Multi-Head Attention, Transformer, BERT và tiền huấn
+  luyện LLM. Tích hợp kho chiến lược sư phạm gợi mở MathDial (Focus/Probing/Telling).
+
+collections:
+  knowledge: edututor_nlp_knowledge
+  persona: edututor_nlp_persona
+
+personas:
+  - persona_id: nlp_cs224n
+    display_name: "Phong cách CS224n (NLP học thuật & Mô hình xác suất)"
+    profile_path: data/personas/nlp_cs224n.json
+    source_ids: [cs224n_readings]
+  - persona_id: nlp_d2l_socratic
+    display_name: "Phong cách D2L + Socratic (Trực quan QKV & Gợi mở từng bước)"
+    profile_path: data/personas/nlp_d2l_socratic.json
+    source_ids: [d2l_en_nlp]
+
+eval_path: data/eval/nlp_llm_eval.jsonl
+
+sources:
+  - source_id: cs224n_readings
+    title: "Stanford CS224n NLP with Deep Learning Readings"
+    author_style: nlp_cs224n
+    language: en
+    format: pdf
+    license_note: "Public Stanford CS224n reading notes (educational use; fetched via script)."
+    urls:
+      - name: cs224n_lecture1_wordvecs.pdf
+        url: https://web.stanford.edu/class/cs224n/readings/cs224n_winter2023_lecture1_notes_draft.pdf
+        topic: word_vectors
+      - name: cs224n_notes02_wordvecs2.pdf
+        url: https://web.stanford.edu/class/cs224n/readings/cs224n-2019-notes02-wordvecs2.pdf
+        topic: glove_evaluation
+      - name: cs224n_notes05_lm_rnn.pdf
+        url: https://web.stanford.edu/class/cs224n/readings/cs224n-2019-notes05-LM_RNN.pdf
+        topic: language_models_rnn
+      - name: cs224n_transformers_2023.pdf
+        url: https://web.stanford.edu/class/cs224n/readings/cs224n-self-attention-transformers-2023_draft.pdf
+        topic: self_attention_transformers
+
+  - source_id: d2l_en_nlp
+    title: "Dive into Deep Learning — Attention, Transformers & NLP (CC BY-SA 4.0)"
+    author_style: nlp_d2l_socratic
+    language: en
+    format: markdown
+    license_note: "CC BY-SA 4.0 (text) / MIT (code) — d2l-ai/d2l-en."
+    urls:
+      - name: word2vec.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_natural-language-processing-pretraining/word2vec.md
+        topic: word2vec
+      - name: glove.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_natural-language-processing-pretraining/glove.md
+        topic: glove
+      - name: bert.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_natural-language-processing-pretraining/bert.md
+        topic: bert_pretraining
+      - name: queries-keys-values.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_attention-mechanisms-and-transformers/queries-keys-values.md
+        topic: attention_qkv
+      - name: attention-scoring-functions.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_attention-mechanisms-and-transformers/attention-scoring-functions.md
+        topic: attention_scoring
+      - name: bahdanau-attention.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_attention-mechanisms-and-transformers/bahdanau-attention.md
+        topic: bahdanau_attention
+      - name: multihead-attention.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_attention-mechanisms-and-transformers/multihead-attention.md
+        topic: multihead_attention
+      - name: self-attention-and-positional-encoding.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_attention-mechanisms-and-transformers/self-attention-and-positional-encoding.md
+        topic: self_attention_positional_encoding
+      - name: transformer.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_attention-mechanisms-and-transformers/transformer.md
+        topic: transformer
+      - name: large-pretraining-transformers.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_attention-mechanisms-and-transformers/large-pretraining-transformers.md
+        topic: large_language_models
+
+pedagogy_source:
+  source_id: mathdial
+  title: "MathDial Pedagogical Tutoring Dialogues (EMNLP 2023, CC BY 4.0)"
+  license_note: "CC BY 4.0 — eth-nlped/mathdial on Hugging Face."
+  urls:
+    - name: mathdial_test.jsonl
+      url: https://huggingface.co/datasets/eth-nlped/mathdial/resolve/main/test.jsonl
+    - name: mathdial_train.jsonl
+      url: https://huggingface.co/datasets/eth-nlped/mathdial/resolve/main/train.jsonl

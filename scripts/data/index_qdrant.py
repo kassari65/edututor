@@ -1,0 +1,258 @@
+"""Embed processed knowledge chunks, persona exemplars, and MathDial moves into Qdrant + BM25.
+
+Usage:
+    uv run python -m scripts.data.index_qdrant --recreate
+    uv run python -m scripts.data.index_qdrant --subject machine_learning --recreate
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+from openai import OpenAI, RateLimitError
+from qdrant_client import QdrantClient
+from qdrant_client.models import Distance, PayloadSchemaType, PointStruct, VectorParams
+
+from app.config import get_settings
+from app.rag.vector_store import PEDAGOGY_COLLECTION, tokenize_bm25
+from scripts.data.fetch_sources import REPO_ROOT, load_subject_configs
+from scripts.data.parse_and_clean import PROCESSED_DIR
+
+BATCH_SIZE = 32
+
+
+def deterministic_uuid(key: str) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"edututor:{key}"))
+
+
+def embed_texts(
+    client: OpenAI,
+    model: str,
+    texts: list[str],
+    dimensions: int | None = None,
+) -> list[list[float]]:
+    vectors: list[list[float]] = []
+    for start in range(0, len(texts), BATCH_SIZE):
+        batch = texts[start : start + BATCH_SIZE]
+        kwargs: dict[str, Any] = {"model": model, "input": batch}
+        if dimensions is not None:
+            kwargs["dimensions"] = dimensions
+        for attempt in range(5):
+            try:
+                resp = client.embeddings.create(**kwargs)
+                break
+            except RateLimitError:
+                wait_s = min(30, 3 * (attempt + 1))
+                print(
+                    f"  [rate-limit] pausing {wait_s}s before retrying batch {start}...",
+                    flush=True,
+                )
+                time.sleep(wait_s)
+        else:
+            resp = client.embeddings.create(**kwargs)
+        ordered = sorted(resp.data, key=lambda item: item.index)
+        vectors.extend(list(item.embedding) for item in ordered)
+    return vectors
+
+
+def upsert_collection(
+    qdrant: QdrantClient,
+    collection_name: str,
+    vectors: list[list[float]],
+    ids: list[str],
+    payloads: list[dict[str, Any]],
+    recreate: bool,
+    keyword_index_fields: tuple[str, ...] = (),
+) -> None:
+    if not vectors:
+        return
+    dim = len(vectors[0])
+    if recreate and qdrant.collection_exists(collection_name):
+        qdrant.delete_collection(collection_name)
+    if not qdrant.collection_exists(collection_name):
+        qdrant.create_collection(
+            collection_name=collection_name,
+            vectors_config=VectorParams(size=dim, distance=Distance.COSINE),
+        )
+
+    # Required on Qdrant Cloud / remote server for metadata-filtered retrieval
+    for field_name in keyword_index_fields:
+        try:
+            qdrant.create_payload_index(
+                collection_name=collection_name,
+                field_name=field_name,
+                field_schema=PayloadSchemaType.KEYWORD,
+            )
+        except Exception:
+            pass
+
+    points = [
+        PointStruct(id=deterministic_uuid(item_id), vector=vec, payload=payload)
+        for item_id, vec, payload in zip(ids, vectors, payloads, strict=True)
+    ]
+    for start in range(0, len(points), 128):
+        qdrant.upsert(collection_name=collection_name, points=points[start : start + 128])
+
+
+def build_bm25_file(subject_id: str, chunks: list[dict[str, Any]], qdrant_dir: Path) -> Path:
+    bm25_dir = qdrant_dir / "bm25"
+    bm25_dir.mkdir(parents=True, exist_ok=True)
+    out_path = bm25_dir / f"{subject_id}.json"
+
+    bm25_docs = []
+    for chunk in chunks:
+        heading_prefix = f"{chunk.get('chapter', '')} {chunk.get('section', '')}"
+        tokens = tokenize_bm25(f"{heading_prefix}\n{chunk['content']}")
+        meta = {k: v for k, v in chunk.items() if k != "content"}
+        bm25_docs.append(
+            {
+                "chunk_id": chunk["chunk_id"],
+                "tokens": tokens,
+                "content": chunk["content"],
+                "metadata": meta,
+            }
+        )
+    out_path.write_text(json.dumps(bm25_docs, ensure_ascii=False), encoding="utf-8")
+    return out_path
+
+
+def run_indexing(subject_filter: str | None = None, recreate: bool = False) -> None:
+    settings = get_settings()
+    embed_client = OpenAI(
+        base_url=settings.effective_embedding_base_url,
+        api_key=settings.effective_embedding_api_key,
+        timeout=120.0,
+    )
+    embed_model = settings.embedding_model
+
+    qdrant_dir = (
+        Path(settings.qdrant_path)
+        if Path(settings.qdrant_path).is_absolute()
+        else REPO_ROOT / settings.qdrant_path
+    )
+    if settings.qdrant_url.strip():
+        api_key = settings.qdrant_api_key.get_secret_value().strip() or None
+        qdrant = QdrantClient(url=settings.qdrant_url.strip(), api_key=api_key)
+        print(f"Indexing into remote Qdrant: {settings.qdrant_url}")
+    else:
+        qdrant_dir.mkdir(parents=True, exist_ok=True)
+        qdrant = QdrantClient(path=str(qdrant_dir))
+        print(f"Indexing into local Qdrant: {qdrant_dir}")
+
+    started = time.perf_counter()
+    try:
+        configs = load_subject_configs(subject_filter)
+        for cfg in configs:
+            sid = cfg["subject_id"]
+            sub_dir = PROCESSED_DIR / sid
+            kb_col = cfg["collections"]["knowledge"]
+            ex_col = cfg["collections"]["persona"]
+
+            kb_rows = [
+                json.loads(line)
+                for line in (sub_dir / "knowledge_chunks.jsonl")
+                .read_text(encoding="utf-8")
+                .splitlines()
+                if line.strip()
+            ]
+            ex_rows = [
+                json.loads(line)
+                for line in (sub_dir / "persona_exemplars.jsonl")
+                .read_text(encoding="utf-8")
+                .splitlines()
+                if line.strip()
+            ]
+
+            t0 = time.perf_counter()
+            kb_texts = [
+                f"{r.get('chapter', '')} - {r.get('section', '')}\n{r['content']}" for r in kb_rows
+            ]
+            kb_vecs = embed_texts(
+                embed_client, embed_model, kb_texts, dimensions=settings.embedding_dimensions
+            )
+            upsert_collection(
+                qdrant,
+                kb_col,
+                kb_vecs,
+                [r["chunk_id"] for r in kb_rows],
+                kb_rows,
+                recreate=recreate,
+                keyword_index_fields=("topic_tags", "source_id"),
+            )
+            bm25_path = build_bm25_file(sid, kb_rows, qdrant_dir)
+
+            ex_texts = [
+                f"[{r['intent']}] {' '.join(r.get('topic_tags', []))}\n{r['content']}"
+                for r in ex_rows
+            ]
+            ex_vecs = embed_texts(
+                embed_client, embed_model, ex_texts, dimensions=settings.embedding_dimensions
+            )
+            upsert_collection(
+                qdrant,
+                ex_col,
+                ex_vecs,
+                [r["exemplar_id"] for r in ex_rows],
+                ex_rows,
+                recreate=recreate,
+                keyword_index_fields=("persona_id", "intent", "topic_tags"),
+            )
+            elapsed = time.perf_counter() - t0
+            print(
+                f"[{sid}] Indexed {len(kb_rows)} knowledge ({kb_col}) + "
+                f"{len(ex_rows)} persona ({ex_col}) + BM25 ({bm25_path.name}) in {elapsed:.1f}s",
+                flush=True,
+            )
+
+        # Index shared MathDial pedagogy moves
+        ped_path = PROCESSED_DIR / "pedagogy" / "mathdial_moves.jsonl"
+        if subject_filter is None and ped_path.exists():
+            t0 = time.perf_counter()
+            ped_rows = [
+                json.loads(line)
+                for line in ped_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            ped_texts = [
+                f"Move: {r['move_type']}\nConfusion: {r.get('student_confusion', '')}\n"
+                f"Student: {r.get('student_utterance', '')}\nTeacher: {r['teacher_response']}"
+                for r in ped_rows
+            ]
+            ped_vecs = embed_texts(
+                embed_client, embed_model, ped_texts, dimensions=settings.embedding_dimensions
+            )
+            upsert_collection(
+                qdrant,
+                PEDAGOGY_COLLECTION,
+                ped_vecs,
+                [r["move_id"] for r in ped_rows],
+                ped_rows,
+                recreate=recreate,
+                keyword_index_fields=("move_type",),
+            )
+            print(
+                f"[pedagogy] Indexed {len(ped_rows)} MathDial moves ({PEDAGOGY_COLLECTION}) "
+                f"in {time.perf_counter() - t0:.1f}s",
+                flush=True,
+            )
+    finally:
+        qdrant.close()
+
+    print(f"\nAll indexing completed in {time.perf_counter() - started:.1f}s.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Embed and index EduTutor data into Qdrant+BM25.")
+    parser.add_argument("--subject", default=None, help="Optional subject_id filter.")
+    parser.add_argument("--recreate", action="store_true", help="Drop and recreate collections.")
+    args = parser.parse_args()
+    run_indexing(subject_filter=args.subject, recreate=args.recreate)
+
+
+if __name__ == "__main__":
+    main()

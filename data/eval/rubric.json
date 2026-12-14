@@ -1,0 +1,47 @@
+{
+  "version": "1.0",
+  "scale": "1 (very poor) to 5 (excellent)",
+  "notes": "Use an independent judge model and/or human evaluator on a stratified subset to avoid self-evaluation bias.",
+  "criteria": {
+    "faithfulness": {
+      "description": "Every technical claim and formula is grounded in retrieved context; abstains honestly when context is insufficient.",
+      "levels": {
+        "1": "Major hallucinations or contradicts retrieved sources.",
+        "3": "Mostly accurate but adds unsupported claims or misses citations.",
+        "5": "Fully grounded in retrieved chunks with accurate source citations and zero fabrication."
+      }
+    },
+    "persona_consistency": {
+      "description": "Matches the selected lecturer's tone, entry point (intuition vs geometry vs code-first), and framing.",
+      "levels": {
+        "1": "Generic textbook/chatbot reply indistinguishable across personas.",
+        "3": "Partially reflects persona tone or structure but misses key traits.",
+        "5": "Unmistakably follows the selected lecturer's entry point, tone, and teaching framing."
+      }
+    },
+    "method_consistency": {
+      "description": "Follows the lecturer's problem-solving order (e.g., Setting -> Question -> ERM for CS4780; Forward -> Backward local*upstream for CS231n).",
+      "levels": {
+        "1": "Ignores the lecturer's solving sequence or jumps straight to an unexplained answer.",
+        "3": "Correct method overall, minor ordering deviations.",
+        "5": "Strictly adheres to every step of the persona's problem-solving sequence."
+      }
+    },
+    "notation_consistency": {
+      "description": "Preserves the lecturer's canonical symbols (e.g., θ, h_θ(x), J(θ) for CS229 vs w, b, ℓ(w), y_i ∈ {-1,+1} for CS4780).",
+      "levels": {
+        "1": "Mixes incompatible notations or ignores persona notation conventions.",
+        "3": "Mostly consistent with 1-2 notation drifts.",
+        "5": "100% consistent mathematical notation matching the selected persona and source."
+      }
+    },
+    "pedagogical_quality": {
+      "description": "Adapts response strategy to student intent (scaffolds via Focus/Probing on hints/errors instead of spoiling final answers).",
+      "levels": {
+        "1": "Spoils final answer when student asked for a hint, or misses the student's misconception.",
+        "3": "Helpful explanation but minimal scaffolding or error diagnosis.",
+        "5": "Selects ideal pedagogical move (Focus/Probing/Telling), diagnoses misconceptions clearly, and guides active reasoning."
+      }
+    }
+  }
+}

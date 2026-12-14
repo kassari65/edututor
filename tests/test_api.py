@@ -1,0 +1,247 @@
+"""Automated tests for authentication, CORS, rate limiting, and AI endpoints."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import AsyncIterator
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+
+from app.config import Settings
+from app.main import create_app
+from app.schemas import ChatRequest, ChatResponse, EmbedRequest, EmbedResponse, TokenUsage
+from app.services.llm_client import AIService, UpstreamAIError, _split_think_tags
+
+
+class FakeAIService(AIService):
+    """In-memory stub avoiding network calls during unit tests."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self.fail_with: UpstreamAIError | None = None
+
+    async def aclose(self) -> None:
+        return None
+
+    async def chat(self, req: ChatRequest) -> ChatResponse:
+        model = self.resolve_llm_model(req.model)
+        if self.fail_with:
+            raise self.fail_with
+        last_msg = req.messages[-1].content
+        return ChatResponse(
+            id="chatcmpl-test",
+            model=model,
+            reply=f"Echo: {last_msg}",
+            reasoning="Step 1: analyze" if req.enable_thinking else None,
+            usage=TokenUsage(prompt_tokens=10, completion_tokens=5, total_tokens=15),
+            latency_ms=12.3,
+        )
+
+    async def chat_stream(self, req: ChatRequest) -> AsyncIterator[str]:
+        model = self.resolve_llm_model(req.model)
+        yield f"event: delta\ndata: {json.dumps({'content': 'Xin '})}\n\n"
+        yield f"event: delta\ndata: {json.dumps({'content': 'chào!'})}\n\n"
+        yield f"event: done\ndata: {json.dumps({'model': model, 'latency_ms': 9.5})}\n\n"
+
+    async def embed(self, req: EmbedRequest) -> EmbedResponse:
+        model = self.resolve_embedding_model(req.model)
+        if self.fail_with:
+            raise self.fail_with
+        vectors = [[0.1, 0.2, 0.3, 0.4] for _ in req.texts]
+        return EmbedResponse(
+            model=model,
+            dimensions=4,
+            embeddings=vectors,
+            latency_ms=4.2,
+        )
+
+    async def list_available_models(self) -> list[str]:
+        return ["bge-m3:latest", "qwen3:8b"]
+
+    async def check_readiness(self) -> tuple[bool, dict[str, bool]]:
+        return True, {"qwen3:8b": True, "bge-m3": True}
+
+
+def _make_settings(**overrides) -> Settings:
+    defaults = {
+        "app_env": "test",
+        "auth_enabled": True,
+        "app_api_keys": SecretStr("test-secret-key-1,test-secret-key-2"),
+        "cors_allow_origins": "http://localhost:5173,https://demo.edututor.vn",
+        "rate_limit_enabled": True,
+        "rate_limit_default": "100/minute",
+        "rate_limit_chat": "100/minute",
+        "rate_limit_embed": "100/minute",
+        "llm_provider": "ollama",
+        "llm_base_url": "http://127.0.0.1:11434/v1",
+        "llm_api_key": SecretStr("super-secret-upstream-key"),
+        "llm_model": "qwen3:8b",
+        "embedding_model": "bge-m3",
+        "allow_model_override": False,
+        "qdrant_path": "/tmp/edututor_unit_test_qdrant_unused",
+    }
+    defaults.update(overrides)
+    return Settings(**defaults)
+
+
+@pytest.fixture
+def client():
+    settings = _make_settings()
+    app = create_app(settings_override=settings)
+    with TestClient(app) as test_client:
+        app.state.ai_service = FakeAIService(settings)
+        yield test_client
+
+
+def test_health_and_readiness_are_public(client: TestClient):
+    ui = client.get("/")
+    assert ui.status_code == 200
+    assert "EduTutor" in ui.text
+
+    js = client.get("/static/app.js")
+    assert js.status_code == 200
+
+    res = client.get("/health")
+    assert res.status_code == 200
+    assert res.json()["status"] == "ok"
+    assert res.headers["X-Content-Type-Options"] == "nosniff"
+
+    ready = client.get("/health/ready")
+    assert ready.status_code == 200
+    body = ready.json()
+    assert body["status"] == "ready"
+    assert body["models_ready"] == {"qwen3:8b": True, "bge-m3": True}
+
+
+def test_auth_rejects_missing_or_wrong_key(client: TestClient):
+    payload = {"messages": [{"role": "user", "content": "Hello"}]}
+
+    r_missing = client.post("/api/v1/chat", json=payload)
+    assert r_missing.status_code == 401
+
+    r_wrong = client.post("/api/v1/chat", json=payload, headers={"X-API-Key": "wrong"})
+    assert r_wrong.status_code == 401
+
+
+def test_auth_accepts_x_api_key_and_bearer(client: TestClient):
+    payload = {"messages": [{"role": "user", "content": "Mạng Hopfield là gì?"}]}
+
+    r1 = client.post("/api/v1/chat", json=payload, headers={"X-API-Key": "test-secret-key-1"})
+    assert r1.status_code == 200
+    assert r1.json()["reply"] == "Echo: Mạng Hopfield là gì?"
+    assert r1.json()["reasoning"] is None
+    assert "super-secret-upstream-key" not in r1.text
+
+    r2 = client.post(
+        "/api/v1/chat",
+        json={**payload, "enable_thinking": True},
+        headers={"Authorization": "Bearer test-secret-key-2"},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["reasoning"] == "Step 1: analyze"
+
+
+def test_fail_closed_when_auth_enabled_but_no_keys():
+    settings = _make_settings(app_api_keys=SecretStr(""))
+    app = create_app(settings_override=settings)
+    with TestClient(app) as test_client:
+        app.state.ai_service = FakeAIService(settings)
+        res = test_client.get("/api/v1/models", headers={"X-API-Key": "anything"})
+        assert res.status_code == 503
+
+
+def test_chat_stream_sse(client: TestClient):
+    payload = {"messages": [{"role": "user", "content": "Chào trợ giảng"}]}
+    with client.stream(
+        "POST",
+        "/api/v1/chat/stream",
+        json=payload,
+        headers={"X-API-Key": "test-secret-key-1"},
+    ) as resp:
+        assert resp.status_code == 200
+        assert "text/event-stream" in resp.headers["content-type"]
+        body = "".join(resp.iter_text())
+        assert "event: delta" in body
+        assert "Xin " in body
+        assert "event: done" in body
+
+
+def test_embeddings_endpoint(client: TestClient):
+    res = client.post(
+        "/api/v1/embeddings",
+        json={"texts": ["Mạng Hopfield", "Suy diễn mờ"]},
+        headers={"X-API-Key": "test-secret-key-1"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["model"] == "bge-m3"
+    assert data["dimensions"] == 4
+    assert len(data["embeddings"]) == 2
+
+
+def test_model_override_blocked_by_default(client: TestClient):
+    res = client.post(
+        "/api/v1/chat",
+        json={"model": "some-other-model", "messages": [{"role": "user", "content": "Hi"}]},
+        headers={"X-API-Key": "test-secret-key-1"},
+    )
+    assert res.status_code == 400
+
+
+def test_cors_allows_configured_origin_and_blocks_unknown(client: TestClient):
+    ok = client.options(
+        "/api/v1/chat",
+        headers={
+            "Origin": "https://demo.edututor.vn",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "X-API-Key,Content-Type",
+        },
+    )
+    assert ok.status_code == 200
+    assert ok.headers.get("access-control-allow-origin") == "https://demo.edututor.vn"
+
+    denied = client.options(
+        "/api/v1/chat",
+        headers={
+            "Origin": "https://evil.example.com",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert "access-control-allow-origin" not in denied.headers
+
+
+def test_rate_limiting_returns_429(monkeypatch: pytest.MonkeyPatch):
+    settings = _make_settings(rate_limit_chat="2/minute")
+    monkeypatch.setattr("app.routers.ai.get_settings", lambda: settings)
+    app = create_app(settings_override=settings)
+    with TestClient(app) as test_client:
+        app.state.ai_service = FakeAIService(settings)
+        headers = {"X-API-Key": "test-secret-key-2"}
+        payload = {"messages": [{"role": "user", "content": "ping"}]}
+
+        assert test_client.post("/api/v1/chat", json=payload, headers=headers).status_code == 200
+        assert test_client.post("/api/v1/chat", json=payload, headers=headers).status_code == 200
+        r3 = test_client.post("/api/v1/chat", json=payload, headers=headers)
+        assert r3.status_code == 429
+        assert "Rate limit exceeded" in r3.json()["detail"]
+
+
+def test_upstream_errors_are_sanitized(client: TestClient):
+    client.app.state.ai_service.fail_with = UpstreamAIError(
+        502, "Upstream AI service error (HTTP 500)."
+    )
+    res = client.post(
+        "/api/v1/chat",
+        json={"messages": [{"role": "user", "content": "Hi"}]},
+        headers={"X-API-Key": "test-secret-key-1"},
+    )
+    assert res.status_code == 502
+    assert "super-secret-upstream-key" not in res.text
+
+
+def test_split_think_tags():
+    reply, reasoning = _split_think_tags("<think>Tính ma trận W</think>\nKết quả là 1.")
+    assert reply == "Kết quả là 1."
+    assert reasoning == "Tính ma trận W"

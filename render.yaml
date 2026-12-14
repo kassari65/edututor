@@ -1,0 +1,54 @@
+# Render Blueprint for EduTutor AI (24/7 Cloud Free Tier — Zero Credit Card!)
+# Uses Gemini API (gemini-3.1-flash-lite + gemini-embedding-001) + Self-Bootstrapping Embedded Qdrant.
+# Docs: https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: edututor-ai
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: ENABLE_DOCS
+        value: "true"
+      - key: AUTH_ENABLED
+        value: "true"
+      - key: APP_API_KEYS
+        sync: false
+      - key: CORS_ALLOW_ORIGINS
+        value: "*"
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_CHAT
+        value: "15/minute"
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: LLM_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai/
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        value: gemini-3.1-flash-lite
+      - key: LLM_TIMEOUT_SECONDS
+        value: "60"
+      - key: EMBEDDING_MODEL
+        value: gemini-embedding-001
+      - key: EMBEDDING_DIMENSIONS
+        value: "768"
+      - key: OLLAMA_NATIVE_URL
+        value: ""
+      - key: AUTO_BOOTSTRAP_DATA
+        value: "true"
+      - key: QDRANT_PATH
+        value: data/qdrant
+      - key: RAG_TOP_K_KNOWLEDGE
+        value: "4"
+      - key: RAG_TOP_K_PERSONA
+        value: "2"
+      - key: RAG_ENABLE_VERIFICATION
+        value: "true"

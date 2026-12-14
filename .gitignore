@@ -1,0 +1,28 @@
+# Environment & secrets (NEVER commit .env files)
+.env
+.env.*
+!.env.example
+
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Local data & model caches
+data/raw/
+data/processed/
+data/qdrant*/
+*.sqlite
+*.db
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/

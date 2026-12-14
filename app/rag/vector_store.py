@@ -1,0 +1,332 @@
+"""Dual-Retrieval vector & lexical store (Qdrant local/remote + BM25 per subject)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from qdrant_client import QdrantClient
+from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
+from rank_bm25 import BM25Okapi
+
+from app.config import Settings
+
+logger = logging.getLogger("edututor.vector_store")
+
+PEDAGOGY_COLLECTION = "edututor_pedagogy_mathdial"
+
+_TOKEN_RE = re.compile(r"[a-zA-Z0-9_]+")
+_STOPWORDS = {
+    "the", "a", "an", "and", "or", "of", "to", "in", "is", "are", "was", "were",
+    "be", "been", "for", "on", "with", "as", "by", "at", "that", "this", "it",
+    "from", "we", "you", "can", "will", "not", "if", "then", "have", "has",
+}
+
+
+def tokenize_bm25(text: str) -> list[str]:
+    """Lightweight technical-term-preserving tokenizer for English/formula BM25."""
+    tokens = [m.group(0).lower() for m in _TOKEN_RE.finditer(text)]
+    return [t for t in tokens if len(t) > 1 and t not in _STOPWORDS]
+
+
+@dataclass
+class RetrievedChunk:
+    item_id: str
+    content: str
+    score: float
+    channel: str  # "dense" | "bm25" | "hybrid" | "persona" | "pedagogy"
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+class _BM25SubjectIndex:
+    def __init__(self, docs: list[dict[str, Any]]) -> None:
+        self.docs = docs
+        corpus = [doc["tokens"] for doc in docs]
+        self.bm25 = BM25Okapi(corpus) if corpus else None
+
+    def search(self, query: str, top_k: int = 12) -> list[RetrievedChunk]:
+        if not self.bm25 or not self.docs:
+            return []
+        q_tokens = tokenize_bm25(query)
+        if not q_tokens:
+            return []
+        scores = self.bm25.get_scores(q_tokens)
+        ranked_indices = sorted(range(len(scores)), key=lambda i: float(scores[i]), reverse=True)
+        results: list[RetrievedChunk] = []
+        for idx in ranked_indices[:top_k]:
+            sc = float(scores[idx])
+            if sc <= 0.0:
+                break
+            doc = self.docs[idx]
+            results.append(
+                RetrievedChunk(
+                    item_id=doc["chunk_id"],
+                    content=doc["content"],
+                    score=sc,
+                    channel="bm25",
+                    metadata=doc["metadata"],
+                )
+            )
+        return results
+
+
+class DualVectorStore:
+    """Manages per-subject Knowledge (BM25 + Qdrant), Persona (Qdrant), and Pedagogy stores."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        repo_root: Path,
+        subject_collections: dict[str, str] | None = None,
+    ) -> None:
+        self._settings = settings
+        self._repo_root = repo_root
+        self._qdrant_dir = (
+            Path(settings.qdrant_path)
+            if Path(settings.qdrant_path).is_absolute()
+            else repo_root / settings.qdrant_path
+        )
+        self._client: QdrantClient | None = None
+        self._bm25_indices: dict[str, _BM25SubjectIndex] = {}
+
+        if settings.qdrant_url.strip():
+            api_key = settings.qdrant_api_key.get_secret_value().strip() or None
+            self._client = QdrantClient(url=settings.qdrant_url.strip(), api_key=api_key)
+            logger.info("Connected to remote Qdrant at %s", settings.qdrant_url)
+        elif self._qdrant_dir.exists():
+            self._client = QdrantClient(path=str(self._qdrant_dir))
+            logger.info("Opened embedded local Qdrant at %s", self._qdrant_dir)
+        else:
+            logger.warning(
+                "Qdrant directory %s not found; run `scripts.data.index_qdrant` first.",
+                self._qdrant_dir,
+            )
+
+        self._load_bm25_indices(subject_collections or {})
+
+    def _load_bm25_indices(self, subject_collections: dict[str, str]) -> None:
+        bm25_dir = self._qdrant_dir / "bm25"
+        if bm25_dir.exists():
+            for path in sorted(bm25_dir.glob("*.json")):
+                subject_id = path.stem
+                docs = json.loads(path.read_text(encoding="utf-8"))
+                self._bm25_indices[subject_id] = _BM25SubjectIndex(docs)
+                logger.info("Loaded BM25 index for %s (%d chunks)", subject_id, len(docs))
+
+        # On Cloud (remote Qdrant without disk bm25/*.json), auto-build BM25 from Qdrant payloads
+        if self._client is None:
+            return
+        for subject_id, col_name in subject_collections.items():
+            if subject_id in self._bm25_indices:
+                continue
+            try:
+                if not self._client.collection_exists(col_name):
+                    continue
+                docs: list[dict[str, Any]] = []
+                offset = None
+                while True:
+                    points, offset = self._client.scroll(
+                        collection_name=col_name,
+                        limit=256,
+                        offset=offset,
+                        with_payload=True,
+                        with_vectors=False,
+                    )
+                    for pt in points:
+                        payload = dict(pt.payload or {})
+                        content = str(payload.pop("content", ""))
+                        if not content:
+                            continue
+                        heading = f"{payload.get('chapter', '')} {payload.get('section', '')}"
+                        docs.append(
+                            {
+                                "chunk_id": str(payload.get("chunk_id", pt.id)),
+                                "tokens": tokenize_bm25(f"{heading}\n{content}"),
+                                "content": content,
+                                "metadata": payload,
+                            }
+                        )
+                    if offset is None:
+                        break
+                if docs:
+                    self._bm25_indices[subject_id] = _BM25SubjectIndex(docs)
+                    logger.info(
+                        "Auto-built in-memory BM25 index for %s from Qdrant (%d chunks)",
+                        subject_id,
+                        len(docs),
+                    )
+            except Exception as exc:
+                logger.warning("Could not auto-build BM25 for %s: %s", subject_id, exc)
+
+    def close(self) -> None:
+        if self._client is not None:
+            self._client.close()
+            self._client = None
+
+    @property
+    def is_ready(self) -> bool:
+        return self._client is not None
+
+    def collection_count(self, collection_name: str) -> int:
+        if self._client is None:
+            return 0
+        try:
+            if not self._client.collection_exists(collection_name):
+                return 0
+            return int(self._client.count(collection_name=collection_name, exact=True).count)
+        except Exception:
+            return 0
+
+    def search_knowledge_dense(
+        self,
+        collection_name: str,
+        query_vector: list[float],
+        top_k: int = 16,
+        topic_filter: str | None = None,
+    ) -> list[RetrievedChunk]:
+        if self._client is None or not self._client.collection_exists(collection_name):
+            return []
+
+        q_filter = None
+        if topic_filter:
+            q_filter = Filter(
+                must=[FieldCondition(key="topic_tags", match=MatchValue(value=topic_filter))]
+            )
+
+        response = self._client.query_points(
+            collection_name=collection_name,
+            query=query_vector,
+            query_filter=q_filter,
+            limit=top_k,
+            with_payload=True,
+        )
+        results: list[RetrievedChunk] = []
+        for pt in response.points:
+            payload = dict(pt.payload or {})
+            content = str(payload.pop("content", ""))
+            chunk_id = str(payload.get("chunk_id", pt.id))
+            results.append(
+                RetrievedChunk(
+                    item_id=chunk_id,
+                    content=content,
+                    score=float(pt.score),
+                    channel="dense",
+                    metadata=payload,
+                )
+            )
+        return results
+
+    def search_knowledge_bm25(
+        self,
+        subject_id: str,
+        query_text: str,
+        top_k: int = 16,
+    ) -> list[RetrievedChunk]:
+        index = self._bm25_indices.get(subject_id)
+        if index is None:
+            return []
+        return index.search(query_text, top_k=top_k)
+
+    def search_persona_exemplars(
+        self,
+        collection_name: str,
+        query_vector: list[float],
+        persona_id: str,
+        top_k: int = 10,
+        preferred_intents: list[str] | None = None,
+    ) -> list[RetrievedChunk]:
+        """Metadata-filtered persona exemplar retrieval (always scoped to persona_id)."""
+        if self._client is None or not self._client.collection_exists(collection_name):
+            return []
+
+        must_conditions = [FieldCondition(key="persona_id", match=MatchValue(value=persona_id))]
+        if preferred_intents:
+            filtered = self._query_persona_points(
+                collection_name,
+                query_vector,
+                Filter(
+                    must=[
+                        *must_conditions,
+                        FieldCondition(key="intent", match=MatchAny(any=preferred_intents)),
+                    ]
+                ),
+                top_k,
+            )
+            if len(filtered) >= min(3, top_k):
+                return filtered
+
+        # Fall back to persona_id-only filter if intent slice has too few exemplars
+        return self._query_persona_points(
+            collection_name,
+            query_vector,
+            Filter(must=must_conditions),
+            top_k,
+        )
+
+    def _query_persona_points(
+        self,
+        collection_name: str,
+        query_vector: list[float],
+        q_filter: Filter,
+        top_k: int,
+    ) -> list[RetrievedChunk]:
+        response = self._client.query_points(
+            collection_name=collection_name,
+            query=query_vector,
+            query_filter=q_filter,
+            limit=top_k,
+            with_payload=True,
+        )
+        results: list[RetrievedChunk] = []
+        for pt in response.points:
+            payload = dict(pt.payload or {})
+            content = str(payload.pop("content", ""))
+            exemplar_id = str(payload.get("exemplar_id", pt.id))
+            results.append(
+                RetrievedChunk(
+                    item_id=exemplar_id,
+                    content=content,
+                    score=float(pt.score),
+                    channel="persona",
+                    metadata=payload,
+                )
+            )
+        return results
+
+    def search_pedagogy_moves(
+        self,
+        query_vector: list[float],
+        move_types: list[str],
+        top_k: int = 2,
+    ) -> list[RetrievedChunk]:
+        """Retrieve real MathDial teacher tutoring turns filtered by pedagogical move type."""
+        if self._client is None or not self._client.collection_exists(PEDAGOGY_COLLECTION):
+            return []
+        q_filter = Filter(
+            must=[FieldCondition(key="move_type", match=MatchAny(any=move_types))]
+        )
+        response = self._client.query_points(
+            collection_name=PEDAGOGY_COLLECTION,
+            query=query_vector,
+            query_filter=q_filter,
+            limit=top_k,
+            with_payload=True,
+        )
+        results: list[RetrievedChunk] = []
+        for pt in response.points:
+            payload = dict(pt.payload or {})
+            content = str(payload.get("teacher_response", ""))
+            results.append(
+                RetrievedChunk(
+                    item_id=str(payload.get("move_id", pt.id)),
+                    content=content,
+                    score=float(pt.score),
+                    channel="pedagogy",
+                    metadata=payload,
+                )
+            )
+        return results

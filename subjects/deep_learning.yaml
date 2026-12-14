@@ -1,0 +1,97 @@
+subject_id: deep_learning
+display_name: "Deep Learning & Neural Networks"
+display_name_vi: "Học sâu & Mạng nơ-ron (Deep Learning)"
+tier: secondary_full
+evaluation_scope: core_ablation_m1_m2_m5
+description: >
+  Mạng nơ-ron nhiều lớp (MLP), lan truyền ngược (Backpropagation), tối ưu hóa,
+  điều chuẩn (Dropout, Weight Decay) và Mạng tích chập (CNN: tích chập, padding,
+  stride, channels, pooling). Đối chiếu giữa phong cách đồ thị tính toán/code của
+  CS231n và giáo trình học thuật Dive into Deep Learning (D2L).
+
+collections:
+  knowledge: edututor_dl_knowledge
+  persona: edututor_dl_persona
+
+personas:
+  - persona_id: dl_karpathy_cs231n
+    display_name: "Phong cách CS231n (Đồ thị tính toán & Thực hành Code)"
+    profile_path: data/personas/dl_karpathy_cs231n.json
+    source_ids: [cs231n_notes]
+  - persona_id: dl_d2l_textbook
+    display_name: "Phong cách Giáo trình D2L (Toán học cấu trúc & Tổng quát hóa)"
+    profile_path: data/personas/dl_d2l_textbook.json
+    source_ids: [d2l_en_dl]
+
+eval_path: data/eval/deep_learning_eval.jsonl
+
+sources:
+  - source_id: cs231n_notes
+    title: "Stanford CS231n Convolutional Neural Networks Notes"
+    author_style: dl_karpathy_cs231n
+    language: en
+    format: markdown
+    license_note: "Public Stanford CS231n GitHub Pages notes (educational use; fetched via script)."
+    urls:
+      - name: linear-classify.md
+        url: https://raw.githubusercontent.com/cs231n/cs231n.github.io/master/linear-classify.md
+        topic: linear_classification
+      - name: optimization-1.md
+        url: https://raw.githubusercontent.com/cs231n/cs231n.github.io/master/optimization-1.md
+        topic: optimization
+      - name: optimization-2.md
+        url: https://raw.githubusercontent.com/cs231n/cs231n.github.io/master/optimization-2.md
+        topic: backpropagation
+      - name: neural-networks-1.md
+        url: https://raw.githubusercontent.com/cs231n/cs231n.github.io/master/neural-networks-1.md
+        topic: neural_networks_architecture
+      - name: neural-networks-2.md
+        url: https://raw.githubusercontent.com/cs231n/cs231n.github.io/master/neural-networks-2.md
+        topic: neural_networks_training
+      - name: neural-networks-3.md
+        url: https://raw.githubusercontent.com/cs231n/cs231n.github.io/master/neural-networks-3.md
+        topic: neural_networks_debugging
+      - name: convolutional-networks.md
+        url: https://raw.githubusercontent.com/cs231n/cs231n.github.io/master/convolutional-networks.md
+        topic: cnn
+
+  - source_id: d2l_en_dl
+    title: "Dive into Deep Learning (d2l-ai/d2l-en, CC BY-SA 4.0)"
+    author_style: dl_d2l_textbook
+    language: en
+    format: markdown
+    license_note: "CC BY-SA 4.0 (text) / MIT (code) — d2l-ai/d2l-en."
+    urls:
+      - name: linear-regression.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_linear-regression/linear-regression.md
+        topic: linear_networks
+      - name: weight-decay.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_linear-regression/weight-decay.md
+        topic: regularization
+      - name: softmax-regression.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_linear-classification/softmax-regression.md
+        topic: softmax_classification
+      - name: mlp.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_multilayer-perceptrons/mlp.md
+        topic: mlp
+      - name: backprop.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_multilayer-perceptrons/backprop.md
+        topic: backpropagation
+      - name: dropout.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_multilayer-perceptrons/dropout.md
+        topic: dropout
+      - name: numerical-stability-and-init.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_multilayer-perceptrons/numerical-stability-and-init.md
+        topic: initialization_stability
+      - name: conv-layer.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_convolutional-neural-networks/conv-layer.md
+        topic: cnn_convolution
+      - name: padding-and-strides.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_convolutional-neural-networks/padding-and-strides.md
+        topic: cnn_padding_stride
+      - name: channels.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_convolutional-neural-networks/channels.md
+        topic: cnn_channels
+      - name: pooling.md
+        url: https://raw.githubusercontent.com/d2l-ai/d2l-en/master/chapter_convolutional-neural-networks/pooling.md
+        topic: cnn_pooling

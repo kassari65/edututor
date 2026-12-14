@@ -1,0 +1,86 @@
+subject_id: machine_learning
+display_name: "Machine Learning"
+display_name_vi: "Học máy (Machine Learning)"
+tier: primary
+evaluation_scope: full_ablation_m1_m5
+description: >
+  Các thuật toán Học máy cốt lõi: Hồi quy tuyến tính/Logistic, Gradient Descent,
+  Naive Bayes, Support Vector Machines (SVM), Kernels, Bias-Variance và điều chuẩn
+  (Regularization). Môn trọng tâm để đánh giá đầy đủ M1–M5 và so sánh 2 Persona giảng viên.
+
+collections:
+  knowledge: edututor_ml_knowledge
+  persona: edututor_ml_persona
+
+personas:
+  - persona_id: ml_andrew_ng
+    display_name: "Phong cách CS229 (Andrew Ng — Trực giác & Xác suất)"
+    profile_path: data/personas/ml_andrew_ng.json
+    source_ids: [cs229_main_notes]
+  - persona_id: ml_kilian_weinberger
+    display_name: "Phong cách CS4780 (Kilian Weinberger — Hình học & ERM)"
+    profile_path: data/personas/ml_kilian_weinberger.json
+    source_ids: [cs4780_lectures]
+
+eval_path: data/eval/machine_learning_eval.jsonl
+
+sources:
+  - source_id: cs229_main_notes
+    title: "Stanford CS229 Machine Learning Lecture Notes"
+    author_style: ml_andrew_ng
+    language: en
+    format: pdf
+    license_note: "Public Stanford CS229 course materials (educational/non-commercial use; not redistributed in repo)."
+    urls:
+      - name: cs229_main_notes.pdf
+        url: https://cs229.stanford.edu/main_notes.pdf
+    # Core ML chapters (1-indexed from TOC):
+    # Pages 7-79: Supervised Learning, Linear/Logistic/GLM, GDA, Naive Bayes, Kernels, SVM
+    # Pages 115-146: Generalization, Bias-Variance, Regularization & Model Selection
+    pdf_page_ranges:
+      - [7, 79]
+      - [115, 146]
+
+  - source_id: cs4780_lectures
+    title: "Cornell CS4780 Machine Learning Lecture Notes (Fall 2018)"
+    author_style: ml_kilian_weinberger
+    language: en
+    format: html_mathjax
+    license_note: "Public Cornell CS4780 course lecture notes (educational use; fetched by script, not committed)."
+    urls:
+      - name: lecturenote01_MLsetup.html
+        url: https://www.cs.cornell.edu/courses/cs4780/2018fa/lectures/lecturenote01_MLsetup.html
+        topic: ml_setup
+      - name: lecturenote02_kNN.html
+        url: https://www.cs.cornell.edu/courses/cs4780/2018fa/lectures/lecturenote02_kNN.html
+        topic: knn
+      - name: lecturenote03.html
+        url: https://www.cs.cornell.edu/courses/cs4780/2018fa/lectures/lecturenote03.html
+        topic: perceptron
+      - name: lecturenote04.html
+        url: https://www.cs.cornell.edu/courses/cs4780/2018fa/lectures/lecturenote04.html
+        topic: bayes_naive_bayes
+      - name: lecturenote05.html
+        url: https://www.cs.cornell.edu/courses/cs4780/2018fa/lectures/lecturenote05.html
+        topic: naive_bayes
+      - name: lecturenote06.html
+        url: https://www.cs.cornell.edu/courses/cs4780/2018fa/lectures/lecturenote06.html
+        topic: logistic_regression
+      - name: lecturenote07.html
+        url: https://www.cs.cornell.edu/courses/cs4780/2018fa/lectures/lecturenote07.html
+        topic: gradient_descent
+      - name: lecturenote08.html
+        url: https://www.cs.cornell.edu/courses/cs4780/2018fa/lectures/lecturenote08.html
+        topic: linear_regression_regularization
+      - name: lecturenote09.html
+        url: https://www.cs.cornell.edu/courses/cs4780/2018fa/lectures/lecturenote09.html
+        topic: svm
+      - name: lecturenote10.html
+        url: https://www.cs.cornell.edu/courses/cs4780/2018fa/lectures/lecturenote10.html
+        topic: empirical_risk_minimization
+      - name: lecturenote12.html
+        url: https://www.cs.cornell.edu/courses/cs4780/2018fa/lectures/lecturenote12.html
+        topic: bias_variance
+      - name: lecturenote14.html
+        url: https://www.cs.cornell.edu/courses/cs4780/2018fa/lectures/lecturenote14.html
+        topic: kernels
