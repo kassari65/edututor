@@ -69,11 +69,16 @@ def load_subject_configs(subject_filter: str | None = None) -> list[dict[str, An
     return configs
 
 
-def fetch_all(subject_filter: str | None = None, force: bool = False) -> dict[str, Any]:
+def fetch_all(
+    subject_filter: str | None = None,
+    force: bool = False,
+    skip_files: set[str] | None = None,
+) -> dict[str, Any]:
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     configs = load_subject_configs(subject_filter)
     if not configs:
         raise SystemExit(f"No subject YAML matched filter={subject_filter!r}")
+    skip_set = skip_files or set()
 
     manifest_path = RAW_DIR / "manifest.json"
     manifest: dict[str, Any] = {}
@@ -127,6 +132,9 @@ def fetch_all(subject_filter: str | None = None, force: bool = False) -> dict[st
             if pedagogy:
                 print(f"\n=== Pedagogy Source: {pedagogy['source_id']} ===")
                 for item in pedagogy.get("urls", []):
+                    if item["name"] in skip_set:
+                        print(f"  [skip-cfg] {item['name']}")
+                        continue
                     rel = Path("pedagogy") / pedagogy["source_id"] / item["name"]
                     dest = RAW_DIR / rel
                     if dest.exists() and dest.stat().st_size > 0 and not force:

@@ -8,6 +8,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import time
 import uuid
@@ -60,43 +61,55 @@ def embed_texts(
     return vectors
 
 
-def upsert_collection(
+def stream_embed_and_upsert(
+    client: OpenAI,
+    model: str,
     qdrant: QdrantClient,
     collection_name: str,
-    vectors: list[list[float]],
+    texts: list[str],
     ids: list[str],
     payloads: list[dict[str, Any]],
     recreate: bool,
+    dimensions: int | None = None,
     keyword_index_fields: tuple[str, ...] = (),
 ) -> None:
-    if not vectors:
+    """Embed and upsert batch-by-batch to keep peak RAM low (<200MB on 512MB Cloud plans)."""
+    if not texts:
         return
-    dim = len(vectors[0])
-    if recreate and qdrant.collection_exists(collection_name):
-        qdrant.delete_collection(collection_name)
-    if not qdrant.collection_exists(collection_name):
-        qdrant.create_collection(
-            collection_name=collection_name,
-            vectors_config=VectorParams(size=dim, distance=Distance.COSINE),
-        )
+    created = False
+    for start in range(0, len(texts), BATCH_SIZE):
+        b_texts = texts[start : start + BATCH_SIZE]
+        b_ids = ids[start : start + BATCH_SIZE]
+        b_payloads = payloads[start : start + BATCH_SIZE]
+        b_vecs = embed_texts(client, model, b_texts, dimensions=dimensions)
 
-    # Required on Qdrant Cloud / remote server for metadata-filtered retrieval
-    for field_name in keyword_index_fields:
-        try:
-            qdrant.create_payload_index(
-                collection_name=collection_name,
-                field_name=field_name,
-                field_schema=PayloadSchemaType.KEYWORD,
-            )
-        except Exception:
-            pass
+        if not created:
+            dim = len(b_vecs[0])
+            if recreate and qdrant.collection_exists(collection_name):
+                qdrant.delete_collection(collection_name)
+            if not qdrant.collection_exists(collection_name):
+                qdrant.create_collection(
+                    collection_name=collection_name,
+                    vectors_config=VectorParams(size=dim, distance=Distance.COSINE),
+                )
+            for field_name in keyword_index_fields:
+                try:
+                    qdrant.create_payload_index(
+                        collection_name=collection_name,
+                        field_name=field_name,
+                        field_schema=PayloadSchemaType.KEYWORD,
+                    )
+                except Exception:
+                    pass
+            created = True
 
-    points = [
-        PointStruct(id=deterministic_uuid(item_id), vector=vec, payload=payload)
-        for item_id, vec, payload in zip(ids, vectors, payloads, strict=True)
-    ]
-    for start in range(0, len(points), 128):
-        qdrant.upsert(collection_name=collection_name, points=points[start : start + 128])
+        points = [
+            PointStruct(id=deterministic_uuid(item_id), vector=vec, payload=payload)
+            for item_id, vec, payload in zip(b_ids, b_vecs, b_payloads, strict=True)
+        ]
+        qdrant.upsert(collection_name=collection_name, points=points)
+        del b_vecs, points
+    gc.collect()
 
 
 def build_bm25_file(subject_id: str, chunks: list[dict[str, Any]], qdrant_dir: Path) -> Path:
@@ -172,34 +185,36 @@ def run_indexing(subject_filter: str | None = None, recreate: bool = False) -> N
             kb_texts = [
                 f"{r.get('chapter', '')} - {r.get('section', '')}\n{r['content']}" for r in kb_rows
             ]
-            kb_vecs = embed_texts(
-                embed_client, embed_model, kb_texts, dimensions=settings.embedding_dimensions
-            )
-            upsert_collection(
+            stream_embed_and_upsert(
+                embed_client,
+                embed_model,
                 qdrant,
                 kb_col,
-                kb_vecs,
+                kb_texts,
                 [r["chunk_id"] for r in kb_rows],
                 kb_rows,
                 recreate=recreate,
+                dimensions=settings.embedding_dimensions,
                 keyword_index_fields=("topic_tags", "source_id"),
             )
             bm25_path = build_bm25_file(sid, kb_rows, qdrant_dir)
+            del kb_texts
+            gc.collect()
 
             ex_texts = [
                 f"[{r['intent']}] {' '.join(r.get('topic_tags', []))}\n{r['content']}"
                 for r in ex_rows
             ]
-            ex_vecs = embed_texts(
-                embed_client, embed_model, ex_texts, dimensions=settings.embedding_dimensions
-            )
-            upsert_collection(
+            stream_embed_and_upsert(
+                embed_client,
+                embed_model,
                 qdrant,
                 ex_col,
-                ex_vecs,
+                ex_texts,
                 [r["exemplar_id"] for r in ex_rows],
                 ex_rows,
                 recreate=recreate,
+                dimensions=settings.embedding_dimensions,
                 keyword_index_fields=("persona_id", "intent", "topic_tags"),
             )
             elapsed = time.perf_counter() - t0
@@ -208,6 +223,8 @@ def run_indexing(subject_filter: str | None = None, recreate: bool = False) -> N
                 f"{len(ex_rows)} persona ({ex_col}) + BM25 ({bm25_path.name}) in {elapsed:.1f}s",
                 flush=True,
             )
+            del kb_rows, ex_rows, ex_texts
+            gc.collect()
 
         # Index shared MathDial pedagogy moves
         ped_path = PROCESSED_DIR / "pedagogy" / "mathdial_moves.jsonl"
@@ -223,16 +240,16 @@ def run_indexing(subject_filter: str | None = None, recreate: bool = False) -> N
                 f"Student: {r.get('student_utterance', '')}\nTeacher: {r['teacher_response']}"
                 for r in ped_rows
             ]
-            ped_vecs = embed_texts(
-                embed_client, embed_model, ped_texts, dimensions=settings.embedding_dimensions
-            )
-            upsert_collection(
+            stream_embed_and_upsert(
+                embed_client,
+                embed_model,
                 qdrant,
                 PEDAGOGY_COLLECTION,
-                ped_vecs,
+                ped_texts,
                 [r["move_id"] for r in ped_rows],
                 ped_rows,
                 recreate=recreate,
+                dimensions=settings.embedding_dimensions,
                 keyword_index_fields=("move_type",),
             )
             print(
@@ -240,6 +257,8 @@ def run_indexing(subject_filter: str | None = None, recreate: bool = False) -> N
                 f"in {time.perf_counter() - t0:.1f}s",
                 flush=True,
             )
+            del ped_rows, ped_texts
+            gc.collect()
     finally:
         qdrant.close()
 

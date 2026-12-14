@@ -1,15 +1,17 @@
 """Background cloud self-bootstrapper for embedded Qdrant + BM25 (zero external DB required).
 
-When `AUTO_BOOTSTRAP_DATA=true` and no `QDRANT_URL` is configured (e.g. Render Free / HF Spaces),
-downloads the public course materials, parses/chunks them, embeds via the configured API
-(e.g. `gemini-embedding-001`), and atomically activates the local embedded Qdrant store without
-blocking `/health` or requiring raw copyrighted PDFs in Git.
+Runs fetch -> parse -> build -> index in a short-lived child subprocess after Uvicorn is live so:
+1. `/health` and the web UI respond immediately (<3s on Render Free 0.1 vCPU).
+2. Heavy native libraries (PyMuPDF, BeautifulSoup) are 100% released back to the OS when the
+   child exits, keeping steady-state FastAPI RAM well below Render's 512 MiB limit.
 """
 
 from __future__ import annotations
 
 import asyncio
+import gc
 import logging
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -37,20 +39,25 @@ def _run_bootstrap_sync() -> None:
     from scripts.data.index_qdrant import run_indexing
     from scripts.data.parse_and_clean import parse_all
 
-    logger.info("[bootstrap 1/4] Fetching public course materials...")
-    fetch_all(subject_filter=None, force=False)
+    print("[bootstrap 1/4] Fetching public course materials (cloud mode)...", flush=True)
+    # Skip 7.2MB mathdial_train.jsonl on 512MB cloud plans; mathdial_test.jsonl has 400+ moves.
+    fetch_all(subject_filter=None, force=False, skip_files={"mathdial_train.jsonl"})
+    gc.collect()
 
-    logger.info("[bootstrap 2/4] Parsing and cleaning PDF / HTML / Markdown...")
+    print("[bootstrap 2/4] Parsing and cleaning PDF / HTML / Markdown...", flush=True)
     parse_all(subject_filter=None)
+    gc.collect()
 
-    logger.info("[bootstrap 3/4] Building knowledge chunks, persona exemplars & MathDial moves...")
+    print("[bootstrap 3/4] Building knowledge chunks, persona exemplars & MathDial...", flush=True)
     for cfg in load_subject_configs():
-        build_subject_datasets(cfg, max_exemplars_per_persona=60)
-    build_mathdial_pedagogy(max_per_move=120)
+        build_subject_datasets(cfg, max_exemplars_per_persona=50)
+    build_mathdial_pedagogy(max_per_move=60)
+    gc.collect()
 
-    logger.info("[bootstrap 4/4] Embedding & indexing into local embedded Qdrant + BM25...")
+    print("[bootstrap 4/4] Embedding & indexing into local embedded Qdrant + BM25...", flush=True)
     run_indexing(subject_filter=None, recreate=True)
-    logger.info("[bootstrap] Completed successfully!")
+    gc.collect()
+    print("[bootstrap] Completed successfully!", flush=True)
 
 
 async def run_cloud_bootstrap(
@@ -59,11 +66,23 @@ async def run_cloud_bootstrap(
     registry: SubjectRegistry,
     repo_root: Path,
 ) -> None:
-    """Execute one-time data bootstrap in a worker thread and hot-swap VectorStore on completion."""
-    status = BootstrapStatus(state="running", stage="fetching_and_indexing")
+    """Execute one-time data bootstrap in an isolated subprocess and hot-swap VectorStore."""
+    status = BootstrapStatus(state="running", stage="waiting_for_startup")
     app.state.bootstrap_status = status
+    # Let Uvicorn bind $PORT and pass Render's /health probe before starting child process.
+    await asyncio.sleep(6.0)
+    status.stage = "fetching_and_indexing"
     try:
-        await asyncio.to_thread(_run_bootstrap_sync)
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-m",
+            "app.rag.bootstrap",
+            cwd=str(repo_root),
+        )
+        rc = await proc.wait()
+        if rc != 0:
+            raise RuntimeError(f"Bootstrap subprocess exited with code {rc}")
+
         subject_collections = {
             sub.subject_id: sub.knowledge_collection for sub in registry.list_subjects()
         }
@@ -85,3 +104,7 @@ async def run_cloud_bootstrap(
         status.state = "failed"
         status.stage = "error"
         status.error = str(exc)[:300]
+
+
+if __name__ == "__main__":
+    _run_bootstrap_sync()
