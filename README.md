@@ -1,12 +1,14 @@
-# EduTutor AI Backend API
+# EduTutor AI
 
-Backend REST API xây dựng bằng **FastAPI** phục vụ web demo **EduTutor** (trợ giảng AI cá nhân hóa dựa trên RAG & Persona Modeling).
+**Live Demo:** https://edututor-ai-ht15.onrender.com
 
-Hệ thống chạy **LLM (`qwen3:8b`)** và **Embedding (`bge-m3`)** hoàn toàn **local qua Ollama**, đồng thời bọc lớp API Gateway chuẩn production với:
+Backend REST API và giao diện web **EduTutor** — trợ giảng AI cá nhân hóa theo phong cách giảng viên dựa trên **Dual-Retrieval RAG & Persona Modeling**, hỗ trợ đối chiếu công thức bằng Python/NumPy và **Evaluation Dashboard (M1–M5)**.
 
-- **Xác thực API key** (`X-API-Key` hoặc `Authorization: Bearer <key>`, so sánh constant-time).
+Hệ thống hỗ trợ chạy **LLM (`qwen3:8b`)** và **Embedding (`bge-m3`)** local qua Ollama hoặc chuyển sang **Google Gemini API** trên Cloud, đi kèm lớp API Gateway chuẩn production:
+
+- **Truy cập trực tiếp không cần đăng nhập** (web demo mở trực tiếp cho sinh viên và nhà tuyển dụng).
 - **CORS** cấu hình theo từng môi trường qua `.env`.
-- **Rate limiting** theo từng API key hoặc IP (tích hợp `slowapi`, sẵn sàng nâng cấp Redis).
+- **Rate limiting** theo IP (tích hợp `slowapi`, sẵn sàng nâng cấp Redis).
 - **Bảo mật API key LLM tuyệt đối ở backend** — không lộ ra frontend hoặc GitHub (`.env` nằm trong `.gitignore`).
 - **Chuyển đổi linh hoạt Local ↔ Cloud** (Ollama local → Gemini / OpenAI / vLLM cloud) chỉ bằng cách sửa `.env`, không đổi code.
 - **Sẵn sàng Docker & triển khai Cloud** (`Dockerfile` + `docker-compose.yml` + `/health`, `/health/ready`).
@@ -16,15 +18,15 @@ Hệ thống chạy **LLM (`qwen3:8b`)** và **Embedding (`bge-m3`)** hoàn toà
 ## 1. Kiến trúc luồng API
 
 ```text
-Frontend (React / Next.js / Streamlit)
-        │  HTTPS + X-API-Key (hoặc Authorization: Bearer)
+Web Frontend (Trợ giảng Chat · So sánh 2 Giảng viên · Giáo trình · Đánh giá hệ thống)
+        │  HTTPS
         ▼
-FastAPI Backend (CORS + Auth + Rate Limit + Validation)
+FastAPI Backend (CORS + Rate Limit + Dual-Retrieval RAG + Math Verifier + Telemetry)
         │  LLM_API_KEY chỉ nằm trong .env ở server
         ▼
 Upstream OpenAI-Compatible API
   ├── Local dev: Ollama (127.0.0.1:11434/v1) -> qwen3:8b & bge-m3
-  └── Cloud:     Gemini / OpenAI / vLLM GPU server
+  └── Cloud:     Google Gemini API (gemini-3.1-flash-lite & gemini-embedding-001)
 ```
 
 ---
@@ -48,8 +50,7 @@ ollama pull bge-m3
 
 ```bash
 cp .env.example .env
-# Tạo API key ngẫu nhiên cho APP_API_KEYS trong .env:
-python3 -c "import secrets; print('edu_' + secrets.token_urlsafe(32))"
+# Đặt AUTH_ENABLED=false trong .env để truy cập trực tiếp web demo trên localhost
 ```
 
 > **Lưu ý bảo mật:** File `.env` đã có trong `.gitignore`. Không bao giờ commit `.env` lên GitHub.
@@ -68,28 +69,25 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 ## 3. Các endpoint REST API
 
-| Method | Endpoint | Auth | Mô tả |
-|---|---|---|---|
-| `GET` | `/health` | Public | Liveness probe cho Docker/Cloud |
-| `GET` | `/health/ready` | Public | Kiểm tra kết nối Ollama và trạng thái `qwen3:8b`, `bge-m3` |
-| `GET` | `/api/v1/models` | Required | Trả về model đang kích hoạt và danh sách model sẵn có |
-| `POST` | `/api/v1/chat` | Required | Sinh câu trả lời từ LLM (hỗ trợ `enable_thinking` cho Qwen3) |
-| `POST` | `/api/v1/chat/stream` | Required | Stream token thời gian thực qua Server-Sent Events (SSE) |
-| `POST` | `/api/v1/embeddings` | Required | Tạo vector embedding (`bge-m3`, 1024 chiều) cho pipeline RAG |
-| `GET` | `/api/v1/tutor/subjects` | Required | Danh sách 3 môn AI, 6 persona giảng viên và số chunk đã index |
-| `POST` | `/api/v1/tutor/chat` | Required | Dual-Retrieval Persona-Aware RAG (`M1`–`M5`) + Groundedness & Code Math Verification |
-| `POST` | `/api/v1/tutor/compare` | Required | So sánh 2 Persona giảng viên song song trên cùng 1 Knowledge Context |
-| `GET` | `/api/v1/eval/summary` | Required | Báo cáo benchmark `M1`–`M5`, phân vị độ trễ và live runtime telemetry cho Evaluation Dashboard |
+| Method | Endpoint | Mô tả |
+|---|---|---|
+| `GET` | `/health` | Liveness probe cho Docker/Cloud |
+| `GET` | `/health/ready` | Kiểm tra kết nối mô hình LLM & Embedding |
+| `GET` | `/api/v1/models` | Trả về model đang kích hoạt và danh sách model sẵn có |
+| `POST` | `/api/v1/chat` | Sinh câu trả lời từ LLM (hỗ trợ `enable_thinking` cho Qwen3) |
+| `POST` | `/api/v1/chat/stream` | Stream token thời gian thực qua Server-Sent Events (SSE) |
+| `POST` | `/api/v1/embeddings` | Tạo vector embedding cho pipeline RAG |
+| `GET` | `/api/v1/tutor/subjects` | Danh sách 3 môn AI, 6 persona giảng viên và số chunk đã index |
+| `POST` | `/api/v1/tutor/chat` | Dual-Retrieval Persona-Aware RAG (`M1`–`M5`) + Groundedness & Code Math Verification |
+| `POST` | `/api/v1/tutor/compare` | So sánh 2 Persona giảng viên song song trên cùng 1 Knowledge Context |
+| `GET` | `/api/v1/eval/summary` | Báo cáo benchmark `M1`–`M5`, phân vị độ trễ và live runtime telemetry cho Evaluation Dashboard |
 
 ### Ví dụ gọi API bằng `curl`
 
 ```bash
-export EDU_KEY="<giá-trị-APP_API_KEYS-trong-.env>"
-
-# 1. Chat với Qwen3 8B
+# 1. Chat với LLM
 curl -s http://127.0.0.1:8000/api/v1/chat \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: $EDU_KEY" \
   -d '{
     "system_prompt": "Bạn là trợ giảng môn Mạng nơ-ron và ứng dụng. Trả lời ngắn gọn, chính xác bằng tiếng Việt.",
     "messages": [{"role": "user", "content": "Mạng Hopfield dùng để làm gì?"}],
@@ -100,15 +98,13 @@ curl -s http://127.0.0.1:8000/api/v1/chat \
 # 2. Stream SSE (cho web demo)
 curl -N http://127.0.0.1:8000/api/v1/chat/stream \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: $EDU_KEY" \
   -d '{
     "messages": [{"role": "user", "content": "Giải thích ngắn gọn hàm kích hoạt sigmoid."}]
   }'
 
-# 3. Tạo Embedding BGE-M3
+# 3. Tạo Embedding
 curl -s http://127.0.0.1:8000/api/v1/embeddings \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: $EDU_KEY" \
   -d '{
     "texts": ["Mạng Hopfield nhận dạng mẫu", "Mạng nhớ liên kết hai chiều BAM"]
   }'
@@ -158,17 +154,18 @@ Chỉ cần cập nhật biến môi trường trên Cloud (Cloud Run / Railway 
 ```env
 APP_ENV=production
 ENABLE_DOCS=false
-AUTH_ENABLED=true
-APP_API_KEYS=<strong-random-key>
-CORS_ALLOW_ORIGINS=https://edututor.yourdomain.com
+AUTH_ENABLED=false
+CORS_ALLOW_ORIGINS=*
 TRUST_PROXY_HEADERS=true
-RATE_LIMIT_STORAGE_URI=redis://your-redis:6379/0
 
 LLM_PROVIDER=gemini
 LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 LLM_API_KEY=<your-gemini-api-key-only-on-server>
-LLM_MODEL=gemini-2.5-flash
+LLM_MODEL=gemini-3.1-flash-lite
+EMBEDDING_MODEL=gemini-embedding-001
+EMBEDDING_DIMENSIONS=768
 OLLAMA_NATIVE_URL=
+AUTO_BOOTSTRAP_DATA=true
 ```
 
 ---
