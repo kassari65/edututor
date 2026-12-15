@@ -92,6 +92,10 @@ class DualVectorStore:
         )
         self._client: QdrantClient | None = None
         self._bm25_indices: dict[str, _BM25SubjectIndex] = {}
+        self._lexical_collections: dict[str, list[dict[str, Any]]] = {}
+        self._collection_to_subject: dict[str, str] = {
+            col: sid for sid, col in (subject_collections or {}).items()
+        }
 
         if settings.qdrant_url.strip():
             api_key = settings.qdrant_api_key.get_secret_value().strip() or None
@@ -107,6 +111,7 @@ class DualVectorStore:
             )
 
         self._load_bm25_indices(subject_collections or {})
+        self._load_lexical_collections()
 
     def _load_bm25_indices(self, subject_collections: dict[str, str]) -> None:
         bm25_dir = self._qdrant_dir / "bm25"
@@ -162,6 +167,24 @@ class DualVectorStore:
             except Exception as exc:
                 logger.warning("Could not auto-build BM25 for %s: %s", subject_id, exc)
 
+    def _load_lexical_collections(self) -> None:
+        lex_dir = self._qdrant_dir / "lexical"
+        if not lex_dir.exists():
+            return
+        for path in sorted(lex_dir.glob("*.json")):
+            col_name = path.stem
+            try:
+                rows = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(rows, list):
+                    self._lexical_collections[col_name] = rows
+                    logger.info(
+                        "Loaded lexical fallback store for %s (%d items)",
+                        col_name,
+                        len(rows),
+                    )
+            except Exception as exc:
+                logger.warning("Could not load lexical store %s: %s", path.name, exc)
+
     def close(self) -> None:
         if self._client is not None:
             self._client.close()
@@ -169,17 +192,23 @@ class DualVectorStore:
 
     @property
     def is_ready(self) -> bool:
-        return self._client is not None
+        return self._client is not None or bool(self._bm25_indices)
 
     def collection_count(self, collection_name: str) -> int:
-        if self._client is None:
-            return 0
-        try:
-            if not self._client.collection_exists(collection_name):
-                return 0
-            return int(self._client.count(collection_name=collection_name, exact=True).count)
-        except Exception:
-            return 0
+        if self._client is not None:
+            try:
+                if self._client.collection_exists(collection_name):
+                    cnt = int(self._client.count(collection_name=collection_name, exact=True).count)
+                    if cnt > 0:
+                        return cnt
+            except Exception:
+                pass
+        sid = self._collection_to_subject.get(collection_name)
+        if sid and sid in self._bm25_indices:
+            return len(self._bm25_indices[sid].docs)
+        if collection_name in self._lexical_collections:
+            return len(self._lexical_collections[collection_name])
+        return 0
 
     def search_knowledge_dense(
         self,
@@ -253,11 +282,12 @@ class DualVectorStore:
         query_text: str = "",
     ) -> list[RetrievedChunk]:
         """Metadata-filtered persona exemplar retrieval (dense with lexical fallback)."""
-        if self._client is None or not self._client.collection_exists(collection_name):
-            return []
-
         must_conditions = [FieldCondition(key="persona_id", match=MatchValue(value=persona_id))]
-        if query_vector:
+        if (
+            query_vector
+            and self._client is not None
+            and self._client.collection_exists(collection_name)
+        ):
             try:
                 if preferred_intents:
                     filtered = self._query_persona_points(
@@ -285,18 +315,27 @@ class DualVectorStore:
             except Exception as exc:
                 logger.warning("Dense persona search failed (%s); using lexical fallback.", exc)
 
-        # Lexical payload fallback when embedding API is unavailable or rate-limited
+        # Lexical payload fallback (disk lexical JSON or Qdrant scroll) when dense is unavailable
         q_tokens = set(tokenize_bm25(query_text))
-        points, _ = self._client.scroll(
-            collection_name=collection_name,
-            scroll_filter=Filter(must=must_conditions),
-            limit=120,
-            with_payload=True,
-            with_vectors=False,
-        )
+        raw_rows: list[dict[str, Any]] = []
+        if collection_name in self._lexical_collections:
+            raw_rows = [
+                dict(r)
+                for r in self._lexical_collections[collection_name]
+                if r.get("persona_id") == persona_id
+            ]
+        elif self._client is not None and self._client.collection_exists(collection_name):
+            points, _ = self._client.scroll(
+                collection_name=collection_name,
+                scroll_filter=Filter(must=must_conditions),
+                limit=120,
+                with_payload=True,
+                with_vectors=False,
+            )
+            raw_rows = [dict(pt.payload or {}) for pt in points]
+
         scored: list[RetrievedChunk] = []
-        for pt in points:
-            payload = dict(pt.payload or {})
+        for idx, payload in enumerate(raw_rows):
             content = str(payload.pop("content", ""))
             if not content:
                 continue
@@ -305,7 +344,7 @@ class DualVectorStore:
             style_bonus = float(payload.get("style_score", 0.0)) / 40.0
             scored.append(
                 RetrievedChunk(
-                    item_id=str(payload.get("exemplar_id", pt.id)),
+                    item_id=str(payload.get("exemplar_id", f"ex_{idx}")),
                     content=content,
                     score=round(0.2 + overlap + style_bonus, 4),
                     channel="persona",
@@ -353,12 +392,14 @@ class DualVectorStore:
         query_text: str = "",
     ) -> list[RetrievedChunk]:
         """Retrieve real MathDial teacher tutoring turns filtered by pedagogical move type."""
-        if self._client is None or not self._client.collection_exists(PEDAGOGY_COLLECTION):
-            return []
         q_filter = Filter(
             must=[FieldCondition(key="move_type", match=MatchAny(any=move_types))]
         )
-        if query_vector:
+        if (
+            query_vector
+            and self._client is not None
+            and self._client.collection_exists(PEDAGOGY_COLLECTION)
+        ):
             try:
                 response = self._client.query_points(
                     collection_name=PEDAGOGY_COLLECTION,
@@ -385,16 +426,26 @@ class DualVectorStore:
                 logger.warning("Dense pedagogy search failed (%s); using lexical fallback.", exc)
 
         q_tokens = set(tokenize_bm25(query_text))
-        points, _ = self._client.scroll(
-            collection_name=PEDAGOGY_COLLECTION,
-            scroll_filter=q_filter,
-            limit=80,
-            with_payload=True,
-            with_vectors=False,
-        )
+        move_set = set(move_types)
+        raw_rows: list[dict[str, Any]] = []
+        if PEDAGOGY_COLLECTION in self._lexical_collections:
+            raw_rows = [
+                dict(r)
+                for r in self._lexical_collections[PEDAGOGY_COLLECTION]
+                if r.get("move_type") in move_set
+            ]
+        elif self._client is not None and self._client.collection_exists(PEDAGOGY_COLLECTION):
+            points, _ = self._client.scroll(
+                collection_name=PEDAGOGY_COLLECTION,
+                scroll_filter=q_filter,
+                limit=80,
+                with_payload=True,
+                with_vectors=False,
+            )
+            raw_rows = [dict(pt.payload or {}) for pt in points]
+
         scored: list[RetrievedChunk] = []
-        for pt in points:
-            payload = dict(pt.payload or {})
+        for idx, payload in enumerate(raw_rows):
             content = str(payload.get("teacher_response", ""))
             confusion = payload.get("student_confusion", "")
             utterance = payload.get("student_utterance", "")
@@ -402,7 +453,7 @@ class DualVectorStore:
             overlap = len(q_tokens & doc_tokens) / max(1, len(q_tokens)) if q_tokens else 0.0
             scored.append(
                 RetrievedChunk(
-                    item_id=str(payload.get("move_id", pt.id)),
+                    item_id=str(payload.get("move_id", f"md_{idx}")),
                     content=content,
                     score=round(0.2 + overlap, 4),
                     channel="pedagogy",

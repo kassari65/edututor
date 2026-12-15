@@ -56,6 +56,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         needs_bootstrap = (
             settings.auto_bootstrap_data
             and not settings.qdrant_url.strip()
+            and not (qdrant_dir / "bootstrap_ready.json").exists()
             and not (qdrant_dir / "meta.json").exists()
         )
         bootstrap_task: asyncio.Task | None = None

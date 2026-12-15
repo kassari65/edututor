@@ -17,6 +17,7 @@ from typing import Any
 
 from openai import (
     APIConnectionError,
+    APIStatusError,
     APITimeoutError,
     InternalServerError,
     OpenAI,
@@ -31,7 +32,11 @@ from app.services.llm_client import sort_embedding_data
 from scripts.data.fetch_sources import REPO_ROOT, load_subject_configs
 from scripts.data.parse_and_clean import PROCESSED_DIR
 
-BATCH_SIZE = 32
+BATCH_SIZE = 16
+
+
+class QuotaExhaustedError(RuntimeError):
+    """Raised when upstream embedding API hits a hard free-tier/daily quota cap."""
 
 
 def deterministic_uuid(key: str) -> str:
@@ -50,6 +55,16 @@ def _retry_delay_seconds(exc: Exception, attempt: int) -> float:
     return float(min(30, 5 * (attempt + 1)))
 
 
+def _is_hard_quota_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return (
+        "free_tier" in msg
+        or "perday" in msg
+        or "exceeded your current quota" in msg
+        or "check your plan and billing" in msg
+    )
+
+
 def embed_texts(
     client: OpenAI,
     model: str,
@@ -63,14 +78,16 @@ def embed_texts(
         kwargs: dict[str, Any] = {"model": model, "input": batch}
         if dimensions is not None:
             kwargs["dimensions"] = dimensions
-        for attempt in range(8):
+        for attempt in range(5):
             try:
                 resp = client.embeddings.create(**kwargs)
                 break
             except retryable as exc:
+                if isinstance(exc, RateLimitError) and _is_hard_quota_error(exc) and attempt >= 1:
+                    raise QuotaExhaustedError(str(exc)[:240]) from exc
                 wait_s = _retry_delay_seconds(exc, attempt)
                 print(
-                    f"  [retry {attempt + 1}/8] {type(exc).__name__} on batch {start}; "
+                    f"  [retry {attempt + 1}/5] {type(exc).__name__} on batch {start}; "
                     f"pausing {wait_s:.0f}s...",
                     flush=True,
                 )
@@ -155,6 +172,19 @@ def build_bm25_file(subject_id: str, chunks: list[dict[str, Any]], qdrant_dir: P
     return out_path
 
 
+def build_lexical_collection_file(
+    collection_name: str,
+    rows: list[dict[str, Any]],
+    qdrant_dir: Path,
+) -> Path:
+    """Persist lightweight lexical fallback payloads for Persona & Pedagogy collections."""
+    lex_dir = qdrant_dir / "lexical"
+    lex_dir.mkdir(parents=True, exist_ok=True)
+    out_path = lex_dir / f"{collection_name}.json"
+    out_path.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+    return out_path
+
+
 def run_indexing(
     subject_filter: str | None = None,
     recreate: bool = False,
@@ -173,18 +203,61 @@ def run_indexing(
         if Path(settings.qdrant_path).is_absolute()
         else REPO_ROOT / settings.qdrant_path
     )
+    qdrant_dir.mkdir(parents=True, exist_ok=True)
     if settings.qdrant_url.strip():
         api_key = settings.qdrant_api_key.get_secret_value().strip() or None
         qdrant = QdrantClient(url=settings.qdrant_url.strip(), api_key=api_key)
         print(f"Indexing into remote Qdrant: {settings.qdrant_url}")
     else:
-        qdrant_dir.mkdir(parents=True, exist_ok=True)
         qdrant = QdrantClient(path=str(qdrant_dir))
         print(f"Indexing into local Qdrant: {qdrant_dir}")
 
     started = time.perf_counter()
+    configs = load_subject_configs(subject_filter)
+    ped_path = PROCESSED_DIR / "pedagogy" / "mathdial_moves.jsonl"
+
+    # Phase A: Always build BM25 + lexical Persona/Pedagogy indices FIRST (0 API calls, <1s).
+    # Guarantees complete grounded retrieval even when cloud free-tier embedding hits HTTP 429.
+    for cfg in configs:
+        sid = cfg["subject_id"]
+        sub_dir = PROCESSED_DIR / sid
+        ex_col = cfg["collections"]["persona"]
+        kb_rows = [
+            json.loads(line)
+            for line in (sub_dir / "knowledge_chunks.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
+            if line.strip()
+        ]
+        ex_rows = [
+            json.loads(line)
+            for line in (sub_dir / "persona_exemplars.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
+            if line.strip()
+        ]
+        bm25_path = build_bm25_file(sid, kb_rows, qdrant_dir)
+        build_lexical_collection_file(ex_col, ex_rows, qdrant_dir)
+        print(
+            f"[{sid}] Built BM25 ({len(kb_rows)} chunks -> {bm25_path.name}) "
+            f"+ lexical persona ({len(ex_rows)} exemplars)",
+            flush=True,
+        )
+        del kb_rows, ex_rows
+    if subject_filter is None and ped_path.exists():
+        ped_rows = [
+            json.loads(line)
+            for line in ped_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        build_lexical_collection_file(PEDAGOGY_COLLECTION, ped_rows, qdrant_dir)
+        print(f"[pedagogy] Built lexical MathDial store ({len(ped_rows)} moves)", flush=True)
+        del ped_rows
+    gc.collect()
+
+    # Phase B: Best-effort dense embedding into Qdrant (degrades cleanly to BM25 on 429 quota).
+    dense_mode = "hybrid_dense_bm25"
     try:
-        configs = load_subject_configs(subject_filter)
         for cfg in configs:
             sid = cfg["subject_id"]
             sub_dir = PROCESSED_DIR / sid
@@ -207,7 +280,6 @@ def run_indexing(
             ]
 
             t0 = time.perf_counter()
-            bm25_path = build_bm25_file(sid, kb_rows, qdrant_dir)
             kb_texts = [
                 f"{r.get('chapter', '')} - {r.get('section', '')}\n{r['content']}" for r in kb_rows
             ]
@@ -244,15 +316,14 @@ def run_indexing(
             )
             elapsed = time.perf_counter() - t0
             print(
-                f"[{sid}] Indexed {len(kb_rows)} knowledge ({kb_col}) + "
-                f"{len(ex_rows)} persona ({ex_col}) + BM25 ({bm25_path.name}) in {elapsed:.1f}s",
+                f"[{sid}] Dense-indexed {len(kb_rows)} knowledge ({kb_col}) + "
+                f"{len(ex_rows)} persona ({ex_col}) in {elapsed:.1f}s",
                 flush=True,
             )
             del kb_rows, ex_rows, ex_texts
             gc.collect()
 
         # Index shared MathDial pedagogy moves
-        ped_path = PROCESSED_DIR / "pedagogy" / "mathdial_moves.jsonl"
         if subject_filter is None and ped_path.exists():
             t0 = time.perf_counter()
             ped_rows = [
@@ -278,16 +349,35 @@ def run_indexing(
                 keyword_index_fields=("move_type",),
             )
             print(
-                f"[pedagogy] Indexed {len(ped_rows)} MathDial moves ({PEDAGOGY_COLLECTION}) "
+                f"[pedagogy] Dense-indexed {len(ped_rows)} MathDial moves ({PEDAGOGY_COLLECTION}) "
                 f"in {time.perf_counter() - t0:.1f}s",
                 flush=True,
             )
             del ped_rows, ped_texts
             gc.collect()
+    except (QuotaExhaustedError, RateLimitError, APIStatusError) as exc:
+        dense_mode = "bm25_lexical_fallback"
+        print(
+            f"[index_qdrant] Upstream embedding quota/limit reached ({type(exc).__name__}); "
+            "all BM25 knowledge + lexical Persona/Pedagogy indices are ready — continuing cleanly.",
+            flush=True,
+        )
     finally:
         qdrant.close()
 
-    print(f"\nAll indexing completed in {time.perf_counter() - started:.1f}s.")
+    marker = qdrant_dir / "bootstrap_ready.json"
+    marker.write_text(
+        json.dumps(
+            {
+                "mode": dense_mode,
+                "subjects": [cfg["subject_id"] for cfg in configs],
+                "elapsed_seconds": round(time.perf_counter() - started, 1),
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(f"\nAll indexing completed ({dense_mode}) in {time.perf_counter() - started:.1f}s.")
 
 
 def main() -> None:
