@@ -21,8 +21,9 @@ from app.rag.pipeline import TutorPipeline
 from app.rag.registry import SubjectRegistry
 from app.rag.vector_store import DualVectorStore
 from app.rate_limit import limiter, rate_limit_exceeded_handler
-from app.routers import ai, health, tutor
+from app.routers import ai, evaluation, health, tutor
 from app.services.llm_client import AIService
+from app.services.telemetry import TelemetryStore
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -77,6 +78,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
         app.state.ai_service = ai_service
         app.state.vector_store = vector_store
+        app.state.telemetry = TelemetryStore()
         app.state.tutor_pipeline = TutorPipeline(
             settings=settings,
             registry=registry,
@@ -182,6 +184,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(ai.router)
     app.include_router(tutor.router)
+    app.include_router(evaluation.router)
 
     frontend_dir = REPO_ROOT / "frontend"
     if frontend_dir.exists():

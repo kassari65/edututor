@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -13,8 +14,10 @@ from app.rag.registry import SubjectConfig, SubjectRegistry
 from app.rag.reranker import rerank_knowledge, rerank_persona_exemplars, rrf_fuse_knowledge
 from app.rag.vector_store import DualVectorStore, RetrievedChunk
 from app.rag.verifier import VerificationResult, verify_answer
-from app.schemas import ChatMessage, ChatRequest, EmbedRequest
-from app.services.llm_client import AIService
+from app.schemas import ChatMessage, ChatRequest, EmbedRequest, TokenUsage
+from app.services.llm_client import AIService, UpstreamAIError
+
+logger = logging.getLogger("edututor.pipeline")
 
 PipelineMode = Literal["M1", "M2", "M3", "M4", "M5"]
 
@@ -95,6 +98,7 @@ class TutorRunOutput:
     pedagogy_moves: list[RetrievedChunk]
     verification: VerificationResult | None
     latency_ms: dict[str, float]
+    usage: TokenUsage | None = None
 
 
 class TutorPipeline:
@@ -112,15 +116,22 @@ class TutorPipeline:
         self.store = vector_store
         self._ai = ai_service
 
-    async def _embed_query(self, text: str) -> list[float]:
-        resp = await self._ai.embed(EmbedRequest(texts=[text]))
-        return resp.embeddings[0]
+    async def _embed_query(self, text: str) -> list[float] | None:
+        try:
+            resp = await self._ai.embed(EmbedRequest(texts=[text]))
+            return resp.embeddings[0]
+        except UpstreamAIError as exc:
+            logger.warning(
+                "Query embedding unavailable (%s); degrading gracefully to BM25 retrieval.",
+                exc.detail,
+            )
+            return None
 
     async def _retrieve_knowledge(
         self,
         subject: SubjectConfig,
         analysis: QueryAnalysis,
-        query_vector: list[float],
+        query_vector: list[float] | None,
         flags: ModeFlags,
     ) -> list[RetrievedChunk]:
         if not flags.use_rag:
@@ -128,12 +139,16 @@ class TutorPipeline:
 
         top_k = self._settings.rag_top_k_knowledge
         n_cand = self._settings.rag_rerank_candidates
-        dense_hits = self.store.search_knowledge_dense(
-            subject.knowledge_collection,
-            query_vector=query_vector,
-            top_k=n_cand if flags.use_reranker else top_k,
+        dense_hits = (
+            self.store.search_knowledge_dense(
+                subject.knowledge_collection,
+                query_vector=query_vector,
+                top_k=n_cand if flags.use_reranker else top_k,
+            )
+            if query_vector
+            else []
         )
-        if not flags.use_hybrid_bm25:
+        if not flags.use_hybrid_bm25 and dense_hits:
             return dense_hits[:top_k]
 
         bm25_hits = self.store.search_knowledge_bm25(
@@ -141,7 +156,7 @@ class TutorPipeline:
             query_text=analysis.english_query,
             top_k=n_cand,
         )
-        fused = rrf_fuse_knowledge(dense_hits, bm25_hits)
+        fused = rrf_fuse_knowledge(dense_hits, bm25_hits) if dense_hits else bm25_hits
         if not flags.use_reranker:
             return fused[:top_k]
 
@@ -159,17 +174,26 @@ class TutorPipeline:
         persona_id: str,
         persona_profile: dict[str, Any],
         analysis: QueryAnalysis,
-        query_vector: list[float],
+        query_vector: list[float] | None,
         flags: ModeFlags,
     ) -> tuple[list[RetrievedChunk], list[RetrievedChunk]]:
         persona_exemplars: list[RetrievedChunk] = []
         if flags.use_persona_retrieval:
-            raw_exemplars = self.store.search_persona_exemplars(
-                collection_name=subject.persona_collection,
-                query_vector=query_vector,
-                persona_id=persona_id,
-                top_k=max(8, self._settings.rag_top_k_persona * 3),
-            )
+            try:
+                raw_exemplars = self.store.search_persona_exemplars(
+                    collection_name=subject.persona_collection,
+                    query_vector=query_vector,
+                    persona_id=persona_id,
+                    top_k=max(8, self._settings.rag_top_k_persona * 3),
+                    query_text=analysis.english_query,
+                )
+            except TypeError:
+                raw_exemplars = self.store.search_persona_exemplars(
+                    collection_name=subject.persona_collection,
+                    query_vector=query_vector or [],
+                    persona_id=persona_id,
+                    top_k=max(8, self._settings.rag_top_k_persona * 3),
+                )
             persona_exemplars = rerank_persona_exemplars(
                 candidates=raw_exemplars,
                 analysis=analysis,
@@ -182,11 +206,19 @@ class TutorPipeline:
             target_moves = (
                 ["focus", "probing"] if analysis.intent == "hint" else ["probing", "focus"]
             )
-            pedagogy_moves = self.store.search_pedagogy_moves(
-                query_vector=query_vector,
-                move_types=target_moves,
-                top_k=self._settings.rag_top_k_pedagogy,
-            )
+            try:
+                pedagogy_moves = self.store.search_pedagogy_moves(
+                    query_vector=query_vector,
+                    move_types=target_moves,
+                    top_k=self._settings.rag_top_k_pedagogy,
+                    query_text=analysis.english_query,
+                )
+            except TypeError:
+                pedagogy_moves = self.store.search_pedagogy_moves(
+                    query_vector=query_vector or [],
+                    move_types=target_moves,
+                    top_k=self._settings.rag_top_k_pedagogy,
+                )
 
         return persona_exemplars, pedagogy_moves
 
@@ -282,6 +314,7 @@ class TutorPipeline:
                 "verification": ver_ms,
                 "total": total_ms,
             },
+            usage=chat_resp.usage,
         )
 
     async def answer(
@@ -292,7 +325,7 @@ class TutorPipeline:
         question: str,
         pipeline_mode: PipelineMode = "M5",
         temperature: float = 0.3,
-        max_tokens: int = 1024,
+        max_tokens: int = 2048,
         enable_thinking: bool = False,
         run_verification: bool = True,
     ) -> TutorRunOutput:
@@ -352,7 +385,7 @@ class TutorPipeline:
         question: str,
         pipeline_mode: PipelineMode = "M5",
         temperature: float = 0.3,
-        max_tokens: int = 1024,
+        max_tokens: int = 1600,
         run_verification: bool = True,
     ) -> tuple[QueryAnalysis, list[RetrievedChunk], list[TutorRunOutput]]:
         """Controlled comparison: identical Knowledge Context, varying ONLY Persona."""

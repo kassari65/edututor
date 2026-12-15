@@ -25,7 +25,7 @@ from openai import (
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PayloadSchemaType, PointStruct, VectorParams
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.rag.vector_store import PEDAGOGY_COLLECTION, tokenize_bm25
 from app.services.llm_client import sort_embedding_data
 from scripts.data.fetch_sources import REPO_ROOT, load_subject_configs
@@ -155,8 +155,12 @@ def build_bm25_file(subject_id: str, chunks: list[dict[str, Any]], qdrant_dir: P
     return out_path
 
 
-def run_indexing(subject_filter: str | None = None, recreate: bool = False) -> None:
-    settings = get_settings()
+def run_indexing(
+    subject_filter: str | None = None,
+    recreate: bool = False,
+    env_file: str | None = None,
+) -> None:
+    settings = Settings(_env_file=env_file) if env_file else get_settings()
     embed_client = OpenAI(
         base_url=settings.effective_embedding_base_url,
         api_key=settings.effective_embedding_api_key,
@@ -203,6 +207,7 @@ def run_indexing(subject_filter: str | None = None, recreate: bool = False) -> N
             ]
 
             t0 = time.perf_counter()
+            bm25_path = build_bm25_file(sid, kb_rows, qdrant_dir)
             kb_texts = [
                 f"{r.get('chapter', '')} - {r.get('section', '')}\n{r['content']}" for r in kb_rows
             ]
@@ -218,7 +223,6 @@ def run_indexing(subject_filter: str | None = None, recreate: bool = False) -> N
                 dimensions=settings.embedding_dimensions,
                 keyword_index_fields=("topic_tags", "source_id"),
             )
-            bm25_path = build_bm25_file(sid, kb_rows, qdrant_dir)
             del kb_texts
             gc.collect()
 
@@ -290,8 +294,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Embed and index EduTutor data into Qdrant+BM25.")
     parser.add_argument("--subject", default=None, help="Optional subject_id filter.")
     parser.add_argument("--recreate", action="store_true", help="Drop and recreate collections.")
+    parser.add_argument(
+        "--env-file", default=None, help="Optional .env file (e.g. .env.production)."
+    )
     args = parser.parse_args()
-    run_indexing(subject_filter=args.subject, recreate=args.recreate)
+    run_indexing(subject_filter=args.subject, recreate=args.recreate, env_file=args.env_file)
 
 
 if __name__ == "__main__":

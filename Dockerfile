@@ -27,6 +27,7 @@ COPY frontend ./frontend
 COPY scripts ./scripts
 COPY subjects ./subjects
 COPY data/personas ./data/personas
+COPY data/eval ./data/eval
 
 # Run as non-root user with writable data directory for embedded Qdrant bootstrap
 RUN mkdir -p /app/data/raw /app/data/processed /app/data/qdrant \

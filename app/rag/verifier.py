@@ -207,14 +207,14 @@ async def verify_answer(
             "Return ONLY valid JSON:\n"
             '{"groundedness_score": 0.0_to_1.0, "is_grounded": true_or_false, '
             '"unsupported_claims": ["short claim if any"]}\n\n'
-            f"CONTEXT:\n{snippets}\n\nANSWER:\n{answer[:2000]}"
+            f"CONTEXT:\n{snippets}\n\nANSWER:\n{answer[:4000]}"
         )
         try:
             resp = await ai_service.chat(
                 ChatRequest(
                     messages=[ChatMessage(role="user", content=judge_prompt)],
                     temperature=0.0,
-                    max_tokens=220,
+                    max_tokens=300,
                     enable_thinking=False,
                 )
             )

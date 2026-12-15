@@ -91,6 +91,13 @@
           </svg>
           <span>Giáo trình và giảng viên</span>
         </button>
+        <button type="button" class="rail-nav-item" data-tab="eval">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18" />
+            <path d="M7 15v3M12 11v7M17 7v11" />
+          </svg>
+          <span>Đánh giá hệ thống</span>
+        </button>
       </nav>
 
       <div class="rail-scroll">
@@ -281,6 +288,27 @@
             <section id="catalogList" class="syllabus-list">
               <div class="empty-prompt">Đang tải danh mục giáo trình và giảng viên...</div>
             </section>
+          </div>
+        </div>
+      </main>
+
+      <!-- ==================== VIEW 4: ĐÁNH GIÁ HỆ THỐNG (EVALUATION DASHBOARD) ==================== -->
+      <main id="tab-eval" class="view-panel">
+        <div class="doc-scroll">
+          <div class="doc-container">
+            <header class="doc-header eval-doc-header">
+              <div>
+                <h1 class="doc-title">Đánh giá chất lượng và hiệu năng hệ thống</h1>
+                <p class="doc-lead" id="evalSubtitle">
+                  Theo dõi kết quả benchmark thực tế (Ablation M1 đến M5), độ trễ phân vị và nhật ký vận hành trực tiếp của máy chủ.
+                </p>
+              </div>
+              <button type="button" class="ghost-btn" id="refreshEvalBtn">Làm mới số liệu</button>
+            </header>
+
+            <div id="evalDashboardRoot" class="eval-stack">
+              <div class="empty-prompt">Đang tải báo cáo đánh giá và số liệu vận hành...</div>
+            </div>
           </div>
         </div>
       </main>

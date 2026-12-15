@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from app.config import get_settings
@@ -177,6 +179,8 @@ async def tutor_chat(
     pipeline: TutorPipeline = Depends(get_tutor_pipeline),
 ) -> TutorChatResponse:
     """Run Persona-Aware Dual-Retrieval RAG (M1-M5) with Groundedness & Code Math Verification."""
+    started = time.perf_counter()
+    telemetry = getattr(request.app.state, "telemetry", None)
     try:
         out = await pipeline.answer(
             subject_id=payload.subject_id,
@@ -188,10 +192,53 @@ async def tutor_chat(
             enable_thinking=payload.enable_thinking,
             run_verification=payload.run_verification,
         )
+        if telemetry is not None:
+            ver = out.verification
+            telemetry.record(
+                endpoint="/api/v1/tutor/chat",
+                subject_id=out.subject_id,
+                persona_id=out.persona_id,
+                pipeline_mode=out.pipeline_mode,
+                intent=out.query_analysis.intent,
+                status="ok",
+                total_ms=out.latency_ms.get("total", (time.perf_counter() - started) * 1000.0),
+                query_analysis_ms=out.latency_ms.get("query_analysis", 0.0),
+                retrieval_ms=out.latency_ms.get("retrieval", 0.0),
+                generation_ms=out.latency_ms.get("generation", 0.0),
+                verification_ms=out.latency_ms.get("verification", 0.0),
+                prompt_tokens=out.usage.prompt_tokens if out.usage else 0,
+                completion_tokens=out.usage.completion_tokens if out.usage else 0,
+                groundedness_score=ver.groundedness_score if ver else None,
+                citations_count=len(out.knowledge_chunks),
+                citations_valid=ver.citations_valid if ver else None,
+                math_verified=ver.math_verified if (ver and ver.math_verification_ran) else None,
+            )
         return _to_chat_response(out)
     except KeyError as exc:
+        if telemetry is not None:
+            telemetry.record(
+                endpoint="/api/v1/tutor/chat",
+                subject_id=payload.subject_id,
+                persona_id=payload.persona_id,
+                pipeline_mode=payload.pipeline_mode,
+                intent="unknown",
+                status="error",
+                total_ms=(time.perf_counter() - started) * 1000.0,
+                error_detail=str(exc),
+            )
         raise HTTPException(status_code=404, detail=str(exc).strip("'\"")) from exc
     except UpstreamAIError as exc:
+        if telemetry is not None:
+            telemetry.record(
+                endpoint="/api/v1/tutor/chat",
+                subject_id=payload.subject_id,
+                persona_id=payload.persona_id,
+                pipeline_mode=payload.pipeline_mode,
+                intent="unknown",
+                status="error",
+                total_ms=(time.perf_counter() - started) * 1000.0,
+                error_detail=exc.detail,
+            )
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
@@ -204,6 +251,8 @@ async def tutor_compare(
     pipeline: TutorPipeline = Depends(get_tutor_pipeline),
 ) -> TutorCompareResponse:
     """Compare two lecturer personas side-by-side on the exact same retrieved Knowledge Context."""
+    started = time.perf_counter()
+    telemetry = getattr(request.app.state, "telemetry", None)
     try:
         subject = pipeline.registry.get_subject(payload.subject_id)
         persona_ids = payload.persona_ids or list(subject.personas.keys())[:2]
@@ -221,6 +270,28 @@ async def tutor_compare(
             max_tokens=payload.max_tokens,
             run_verification=payload.run_verification,
         )
+        if telemetry is not None:
+            total_ms = (time.perf_counter() - started) * 1000.0
+            gen_ms = sum(o.latency_ms.get("generation", 0.0) for o in outputs)
+            comp_tokens = sum(o.usage.completion_tokens for o in outputs if o.usage)
+            prompt_tokens = sum(o.usage.prompt_tokens for o in outputs if o.usage)
+            telemetry.record(
+                endpoint="/api/v1/tutor/compare",
+                subject_id=payload.subject_id,
+                persona_id=" vs ".join(persona_ids),
+                pipeline_mode=payload.pipeline_mode,
+                intent=analysis.intent,
+                status="ok",
+                total_ms=total_ms,
+                query_analysis_ms=outputs[0].latency_ms.get("query_analysis", 0.0)
+                if outputs
+                else 0.0,
+                retrieval_ms=outputs[0].latency_ms.get("retrieval", 0.0) if outputs else 0.0,
+                generation_ms=gen_ms,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=comp_tokens,
+                citations_count=len(shared_chunks),
+            )
         return TutorCompareResponse(
             subject_id=payload.subject_id,
             question=payload.question,
@@ -236,6 +307,28 @@ async def tutor_compare(
             results=[_to_chat_response(o) for o in outputs],
         )
     except KeyError as exc:
+        if telemetry is not None:
+            telemetry.record(
+                endpoint="/api/v1/tutor/compare",
+                subject_id=payload.subject_id,
+                persona_id="compare",
+                pipeline_mode=payload.pipeline_mode,
+                intent="unknown",
+                status="error",
+                total_ms=(time.perf_counter() - started) * 1000.0,
+                error_detail=str(exc),
+            )
         raise HTTPException(status_code=404, detail=str(exc).strip("'\"")) from exc
     except UpstreamAIError as exc:
+        if telemetry is not None:
+            telemetry.record(
+                endpoint="/api/v1/tutor/compare",
+                subject_id=payload.subject_id,
+                persona_id="compare",
+                pipeline_mode=payload.pipeline_mode,
+                intent="unknown",
+                status="error",
+                total_ms=(time.perf_counter() - started) * 1000.0,
+                error_detail=exc.detail,
+            )
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc

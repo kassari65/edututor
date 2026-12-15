@@ -207,7 +207,7 @@ class TutorChatRequest(BaseModel):
         ),
     )
     temperature: float = Field(default=0.3, ge=0.0, le=1.5)
-    max_tokens: int = Field(default=600, ge=64, le=4096)
+    max_tokens: int = Field(default=2048, ge=64, le=8192)
     enable_thinking: bool = False
     run_verification: bool = True
 
@@ -258,7 +258,7 @@ class TutorCompareRequest(BaseModel):
     question: str = Field(..., min_length=2, max_length=4000)
     pipeline_mode: PipelineModeLiteral = "M5"
     temperature: float = Field(default=0.3, ge=0.0, le=1.5)
-    max_tokens: int = Field(default=600, ge=64, le=4096)
+    max_tokens: int = Field(default=1600, ge=64, le=8192)
     run_verification: bool = True
 
 

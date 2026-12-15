@@ -184,11 +184,15 @@ class DualVectorStore:
     def search_knowledge_dense(
         self,
         collection_name: str,
-        query_vector: list[float],
+        query_vector: list[float] | None,
         top_k: int = 16,
         topic_filter: str | None = None,
     ) -> list[RetrievedChunk]:
-        if self._client is None or not self._client.collection_exists(collection_name):
+        if (
+            not query_vector
+            or self._client is None
+            or not self._client.collection_exists(collection_name)
+        ):
             return []
 
         q_filter = None
@@ -197,13 +201,21 @@ class DualVectorStore:
                 must=[FieldCondition(key="topic_tags", match=MatchValue(value=topic_filter))]
             )
 
-        response = self._client.query_points(
-            collection_name=collection_name,
-            query=query_vector,
-            query_filter=q_filter,
-            limit=top_k,
-            with_payload=True,
-        )
+        try:
+            response = self._client.query_points(
+                collection_name=collection_name,
+                query=query_vector,
+                query_filter=q_filter,
+                limit=top_k,
+                with_payload=True,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Dense search failed on %s (%s); falling back to BM25.",
+                collection_name,
+                exc,
+            )
+            return []
         results: list[RetrievedChunk] = []
         for pt in response.points:
             payload = dict(pt.payload or {})
@@ -234,38 +246,74 @@ class DualVectorStore:
     def search_persona_exemplars(
         self,
         collection_name: str,
-        query_vector: list[float],
+        query_vector: list[float] | None,
         persona_id: str,
         top_k: int = 10,
         preferred_intents: list[str] | None = None,
+        query_text: str = "",
     ) -> list[RetrievedChunk]:
-        """Metadata-filtered persona exemplar retrieval (always scoped to persona_id)."""
+        """Metadata-filtered persona exemplar retrieval (dense with lexical fallback)."""
         if self._client is None or not self._client.collection_exists(collection_name):
             return []
 
         must_conditions = [FieldCondition(key="persona_id", match=MatchValue(value=persona_id))]
-        if preferred_intents:
-            filtered = self._query_persona_points(
-                collection_name,
-                query_vector,
-                Filter(
-                    must=[
-                        *must_conditions,
-                        FieldCondition(key="intent", match=MatchAny(any=preferred_intents)),
-                    ]
-                ),
-                top_k,
-            )
-            if len(filtered) >= min(3, top_k):
-                return filtered
+        if query_vector:
+            try:
+                if preferred_intents:
+                    filtered = self._query_persona_points(
+                        collection_name,
+                        query_vector,
+                        Filter(
+                            must=[
+                                *must_conditions,
+                                FieldCondition(
+                                    key="intent", match=MatchAny(any=preferred_intents)
+                                ),
+                            ]
+                        ),
+                        top_k,
+                    )
+                    if len(filtered) >= min(3, top_k):
+                        return filtered
 
-        # Fall back to persona_id-only filter if intent slice has too few exemplars
-        return self._query_persona_points(
-            collection_name,
-            query_vector,
-            Filter(must=must_conditions),
-            top_k,
+                return self._query_persona_points(
+                    collection_name,
+                    query_vector,
+                    Filter(must=must_conditions),
+                    top_k,
+                )
+            except Exception as exc:
+                logger.warning("Dense persona search failed (%s); using lexical fallback.", exc)
+
+        # Lexical payload fallback when embedding API is unavailable or rate-limited
+        q_tokens = set(tokenize_bm25(query_text))
+        points, _ = self._client.scroll(
+            collection_name=collection_name,
+            scroll_filter=Filter(must=must_conditions),
+            limit=120,
+            with_payload=True,
+            with_vectors=False,
         )
+        scored: list[RetrievedChunk] = []
+        for pt in points:
+            payload = dict(pt.payload or {})
+            content = str(payload.pop("content", ""))
+            if not content:
+                continue
+            doc_tokens = set(tokenize_bm25(content))
+            overlap = len(q_tokens & doc_tokens) / max(1, len(q_tokens)) if q_tokens else 0.0
+            style_bonus = float(payload.get("style_score", 0.0)) / 40.0
+            scored.append(
+                RetrievedChunk(
+                    item_id=str(payload.get("exemplar_id", pt.id)),
+                    content=content,
+                    score=round(0.2 + overlap + style_bonus, 4),
+                    channel="persona",
+                    metadata=payload,
+                )
+            )
+        scored.sort(key=lambda c: c.score, reverse=True)
+        return scored[:top_k]
 
     def _query_persona_points(
         self,
@@ -299,9 +347,10 @@ class DualVectorStore:
 
     def search_pedagogy_moves(
         self,
-        query_vector: list[float],
+        query_vector: list[float] | None,
         move_types: list[str],
         top_k: int = 2,
+        query_text: str = "",
     ) -> list[RetrievedChunk]:
         """Retrieve real MathDial teacher tutoring turns filtered by pedagogical move type."""
         if self._client is None or not self._client.collection_exists(PEDAGOGY_COLLECTION):
@@ -309,24 +358,56 @@ class DualVectorStore:
         q_filter = Filter(
             must=[FieldCondition(key="move_type", match=MatchAny(any=move_types))]
         )
-        response = self._client.query_points(
+        if query_vector:
+            try:
+                response = self._client.query_points(
+                    collection_name=PEDAGOGY_COLLECTION,
+                    query=query_vector,
+                    query_filter=q_filter,
+                    limit=top_k,
+                    with_payload=True,
+                )
+                results: list[RetrievedChunk] = []
+                for pt in response.points:
+                    payload = dict(pt.payload or {})
+                    content = str(payload.get("teacher_response", ""))
+                    results.append(
+                        RetrievedChunk(
+                            item_id=str(payload.get("move_id", pt.id)),
+                            content=content,
+                            score=float(pt.score),
+                            channel="pedagogy",
+                            metadata=payload,
+                        )
+                    )
+                return results
+            except Exception as exc:
+                logger.warning("Dense pedagogy search failed (%s); using lexical fallback.", exc)
+
+        q_tokens = set(tokenize_bm25(query_text))
+        points, _ = self._client.scroll(
             collection_name=PEDAGOGY_COLLECTION,
-            query=query_vector,
-            query_filter=q_filter,
-            limit=top_k,
+            scroll_filter=q_filter,
+            limit=80,
             with_payload=True,
+            with_vectors=False,
         )
-        results: list[RetrievedChunk] = []
-        for pt in response.points:
+        scored: list[RetrievedChunk] = []
+        for pt in points:
             payload = dict(pt.payload or {})
             content = str(payload.get("teacher_response", ""))
-            results.append(
+            confusion = payload.get("student_confusion", "")
+            utterance = payload.get("student_utterance", "")
+            doc_tokens = set(tokenize_bm25(f"{confusion} {utterance} {content}"))
+            overlap = len(q_tokens & doc_tokens) / max(1, len(q_tokens)) if q_tokens else 0.0
+            scored.append(
                 RetrievedChunk(
                     item_id=str(payload.get("move_id", pt.id)),
                     content=content,
-                    score=float(pt.score),
+                    score=round(0.2 + overlap, 4),
                     channel="pedagogy",
                     metadata=payload,
                 )
             )
-        return results
+        scored.sort(key=lambda c: c.score, reverse=True)
+        return scored[:top_k]

@@ -79,6 +79,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 | `GET` | `/api/v1/tutor/subjects` | Required | Danh sách 3 môn AI, 6 persona giảng viên và số chunk đã index |
 | `POST` | `/api/v1/tutor/chat` | Required | Dual-Retrieval Persona-Aware RAG (`M1`–`M5`) + Groundedness & Code Math Verification |
 | `POST` | `/api/v1/tutor/compare` | Required | So sánh 2 Persona giảng viên song song trên cùng 1 Knowledge Context |
+| `GET` | `/api/v1/eval/summary` | Required | Báo cáo benchmark `M1`–`M5`, phân vị độ trễ và live runtime telemetry cho Evaluation Dashboard |
 
 ### Ví dụ gọi API bằng `curl`
 
@@ -172,8 +173,14 @@ OLLAMA_NATIVE_URL=
 
 ---
 
-## 5. Kiểm thử tự động
+## 5. Kiểm thử tự động, Đánh giá (Benchmark M1–M5) & Load Testing
 
 ```bash
+# Unit & API tests
 uv run pytest -v
+
+# Chạy benchmark tự động M1–M5 (RAG Retrieval, Persona Rubric, Latency P50/P95/P99, TTFT, Safety)
+uv run python -m scripts.eval.run_benchmark --env-file .env.production --modes M1 M2 M5 --limit-per-subject 6
 ```
+
+Xem chi tiết quy trình đánh giá, cách chạy Locust Load Test (1 / 10 / 50 người dùng đồng thời) và tab **Đánh giá hệ thống (Evaluation Dashboard)** tại [docs/evaluation.md](docs/evaluation.md).

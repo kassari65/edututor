@@ -161,10 +161,17 @@ class AIService:
         return messages
 
     def _chat_extra_body(self, req: ChatRequest) -> dict[str, Any] | None:
-        if self._settings.llm_provider.strip().lower() == "ollama" and not req.enable_thinking:
+        if req.enable_thinking:
+            return None
+        provider = self._settings.llm_provider.strip().lower()
+        if provider == "ollama":
             # Ollama's OpenAI-compatible API uses `reasoning_effort="none"` to disable
             # Qwen3 reasoning tokens, keeping interactive responses fast and complete.
             return {"reasoning_effort": "none"}
+        if provider == "gemini":
+            # Keep Gemini 3 internal thinking minimal when thinking is off so output tokens
+            # are spent on the student-facing answer instead of hidden reasoning.
+            return {"reasoning_effort": "minimal"}
         return None
 
     async def chat(self, req: ChatRequest) -> ChatResponse:

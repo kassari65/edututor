@@ -269,3 +269,57 @@ def test_sort_embedding_data_handles_gemini_none_index():
     # Provider returning None for every item preserves original order
     all_none = [_Item(None, [10.0]), _Item(None, [20.0])]
     assert [x.embedding for x in sort_embedding_data(all_none)] == [[10.0], [20.0]]
+
+
+def test_eval_summary_and_live_telemetry(client: TestClient):
+    headers = {"X-API-Key": "test-secret-key-1"}
+    res = client.get("/api/v1/eval/summary", headers=headers)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["dataset_summary"]["total_questions"] == 60
+    assert body["dataset_summary"]["numeric_ground_truth_questions"] == 22
+    assert body["live_telemetry"]["total_requests"] == 0
+
+    # Record synthetic telemetry directly and verify percentile/summary aggregation
+    telemetry = client.app.state.telemetry
+    telemetry.record(
+        endpoint="/api/v1/tutor/chat",
+        subject_id="machine_learning",
+        persona_id="ml_andrew_ng",
+        pipeline_mode="M5",
+        intent="calculation",
+        status="ok",
+        total_ms=1800.0,
+        retrieval_ms=220.0,
+        generation_ms=1200.0,
+        completion_tokens=120,
+        groundedness_score=0.92,
+        citations_count=3,
+        citations_valid=True,
+        math_verified=True,
+    )
+    telemetry.record(
+        endpoint="/api/v1/tutor/chat",
+        subject_id="deep_learning",
+        persona_id="dl_karpathy_cs231n",
+        pipeline_mode="M5",
+        intent="concept",
+        status="ok",
+        total_ms=3400.0,
+        retrieval_ms=300.0,
+        generation_ms=2600.0,
+        completion_tokens=260,
+        groundedness_score=0.88,
+        citations_count=4,
+        citations_valid=True,
+    )
+
+    res2 = client.get("/api/v1/eval/summary", headers=headers)
+    assert res2.status_code == 200
+    live = res2.json()["live_telemetry"]
+    assert live["total_requests"] == 2
+    assert live["error_rate"] == 0.0
+    assert live["avg_groundedness"] == 0.9
+    assert live["math_pass_rate"] == 1.0
+    assert live["latency_percentiles_ms"]["p50"] == 2600.0
+    assert len(live["recent_events"]) == 2
