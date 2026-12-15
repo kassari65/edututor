@@ -15,12 +15,19 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from openai import OpenAI, RateLimitError
+from openai import (
+    APIConnectionError,
+    APITimeoutError,
+    InternalServerError,
+    OpenAI,
+    RateLimitError,
+)
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PayloadSchemaType, PointStruct, VectorParams
 
 from app.config import get_settings
 from app.rag.vector_store import PEDAGOGY_COLLECTION, tokenize_bm25
+from app.services.llm_client import sort_embedding_data
 from scripts.data.fetch_sources import REPO_ROOT, load_subject_configs
 from scripts.data.parse_and_clean import PROCESSED_DIR
 
@@ -31,6 +38,18 @@ def deterministic_uuid(key: str) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"edututor:{key}"))
 
 
+def _retry_delay_seconds(exc: Exception, attempt: int) -> float:
+    response = getattr(exc, "response", None)
+    if response is not None:
+        retry_after = response.headers.get("retry-after")
+        if retry_after:
+            try:
+                return max(1.0, min(65.0, float(retry_after)))
+            except ValueError:
+                pass
+    return float(min(30, 5 * (attempt + 1)))
+
+
 def embed_texts(
     client: OpenAI,
     model: str,
@@ -38,25 +57,27 @@ def embed_texts(
     dimensions: int | None = None,
 ) -> list[list[float]]:
     vectors: list[list[float]] = []
+    retryable = (RateLimitError, APITimeoutError, APIConnectionError, InternalServerError)
     for start in range(0, len(texts), BATCH_SIZE):
         batch = texts[start : start + BATCH_SIZE]
         kwargs: dict[str, Any] = {"model": model, "input": batch}
         if dimensions is not None:
             kwargs["dimensions"] = dimensions
-        for attempt in range(5):
+        for attempt in range(8):
             try:
                 resp = client.embeddings.create(**kwargs)
                 break
-            except RateLimitError:
-                wait_s = min(30, 3 * (attempt + 1))
+            except retryable as exc:
+                wait_s = _retry_delay_seconds(exc, attempt)
                 print(
-                    f"  [rate-limit] pausing {wait_s}s before retrying batch {start}...",
+                    f"  [retry {attempt + 1}/8] {type(exc).__name__} on batch {start}; "
+                    f"pausing {wait_s:.0f}s...",
                     flush=True,
                 )
                 time.sleep(wait_s)
         else:
             resp = client.embeddings.create(**kwargs)
-        ordered = sorted(resp.data, key=lambda item: item.index)
+        ordered = sort_embedding_data(resp.data)
         vectors.extend(list(item.embedding) for item in ordered)
     return vectors
 

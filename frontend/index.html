@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EduTutor — Trợ giảng Học tập Cá nhân hóa</title>
+  <title>EduTutor — Trợ giảng học tập theo phong cách giảng viên</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&display=swap"
     rel="stylesheet"
   />
   <link
@@ -18,217 +18,274 @@
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <!-- Subtle Top Amber Notice Ribbon (AutoDL visual signature) -->
-  <div class="announcement-bar" id="announcementBar">
-    <div class="container announcement-inner">
-      <span class="announcement-pill">LƯU Ý</span>
-      <span id="announcementText">
-        EduTutor hỗ trợ ôn tập &amp; giải bài tập theo phong cách giảng viên từ tài liệu học thuật công khai (CS229, CS4780, CS231n, D2L, CS224n).
-      </span>
-    </div>
-  </div>
+  <div class="app-frame">
+    <!-- Mobile Top Header (visible <= 960px) -->
+    <header class="mobile-bar">
+      <button
+        type="button"
+        class="icon-btn"
+        id="mobileMenuBtn"
+        aria-label="Mở danh mục môn học và giảng viên"
+        aria-controls="studyRail"
+        aria-expanded="false"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M4 7h16M4 12h16M4 17h12" />
+        </svg>
+      </button>
+      <a href="#chat" class="mobile-brand" id="mobileBrandLink">EduTutor</a>
+      <button type="button" class="mobile-new-btn" id="mobileNewChatBtn">Mới</button>
+    </header>
 
-  <!-- Clean Royal Blue Topbar (AutoDL signature header) -->
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <div class="topbar-left">
-        <a href="#chat" class="brand" id="brandHomeLink">
-          <svg class="brand-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <path d="M14 2L25 8.2V19.8L14 26L3 19.8V8.2L14 2Z" stroke="white" stroke-width="2" fill="rgba(255,255,255,0.16)"/>
-            <path d="M14 2V14M14 14L25 8.2M14 14L3 8.2M14 14V26" stroke="white" stroke-width="1.5" stroke-opacity="0.88"/>
-          </svg>
-          <span class="brand-name">EduTutor</span>
+    <div class="rail-backdrop" id="railBackdrop" aria-hidden="true"></div>
+
+    <!-- Signature Seminar Blackboard Left Rail -->
+    <aside class="study-rail" id="studyRail" aria-label="Không gian học tập">
+      <div class="rail-top">
+        <a href="#chat" class="brand-mark" id="brandHomeLink">
+          <span class="brand-emblem" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <path d="M4 5.5C4 4.67 4.67 4 5.5 4H11.5C12.88 4 14 5.12 14 6.5V19.5C14 18.67 13.33 18 12.5 18H5.5C4.67 18 4 17.33 4 16.5V5.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+              <path d="M20 5.5C20 4.67 19.33 4 18.5 4H14V19.5C14 18.67 14.67 18 15.5 18H18.5C19.33 18 20 17.33 20 16.5V5.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="brand-word">EduTutor</span>
         </a>
 
-        <nav class="nav-links" aria-label="Điều hướng">
-          <button class="nav-item active" data-tab="chat">Trợ giảng Chat</button>
-          <button class="nav-item" data-tab="compare">So sánh 2 Giảng viên</button>
-          <button class="nav-item" data-tab="catalog">Môn học &amp; Giảng viên</button>
-        </nav>
+        <button
+          type="button"
+          class="rail-close-btn"
+          id="railCloseBtn"
+          aria-label="Đóng thanh điều hướng"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
       </div>
 
-      <div class="topbar-right">
-        <div class="status-chip" id="healthChip">
-          <span class="status-dot" id="healthDot"></span>
-          <span id="healthText">Đang kết nối...</span>
-        </div>
-        <button class="btn-new-chat-top" id="topNewChatBtn" type="button">+ Cuộc trò chuyện mới</button>
-      </div>
-    </div>
-  </header>
+      <button type="button" class="rail-new-btn" id="newChatBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        <span>Cuộc trò chuyện mới</span>
+      </button>
 
-  <!-- ==================== TAB 1 (DEFAULT): CHATBOT TRỢ GIẢNG ==================== -->
-  <main id="tab-chat" class="tab-panel active">
-    <div class="container chat-shell">
-      <!-- Left Sidebar: Subject, Lecturer, Study Style, History -->
-      <aside class="chat-sidebar">
-        <div class="sidebar-card">
-          <div class="sidebar-section">
-            <div class="sidebar-label">Chọn môn học</div>
-            <div class="subject-pills" id="sidebarSubjectPills">
-              <div class="skeleton-line">Đang tải môn học...</div>
-            </div>
+      <nav class="rail-nav" aria-label="Chế độ làm việc">
+        <button type="button" class="rail-nav-item active" data-tab="chat" aria-current="page">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.36 0-2.64-.32-3.78-.89L3 21l1.42-5.44A8.46 8.46 0 0 1 3.5 12 8.5 8.5 0 1 1 21 12Z" />
+          </svg>
+          <span>Hỏi đáp trợ giảng</span>
+        </button>
+        <button type="button" class="rail-nav-item" data-tab="compare">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="7.5" height="16" rx="1.5" />
+            <rect x="13.5" y="4" width="7.5" height="16" rx="1.5" />
+          </svg>
+          <span>So sánh hai giảng viên</span>
+        </button>
+        <button type="button" class="rail-nav-item" data-tab="catalog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+          </svg>
+          <span>Giáo trình và giảng viên</span>
+        </button>
+      </nav>
+
+      <div class="rail-scroll">
+        <section class="rail-group">
+          <h2 class="rail-heading">Môn học</h2>
+          <div class="subject-list" id="sidebarSubjectPills">
+            <div class="rail-placeholder">Đang tải danh sách môn...</div>
           </div>
+        </section>
 
-          <div class="sidebar-section">
-            <div class="sidebar-label">Chọn giảng viên hướng dẫn</div>
-            <div class="lecturer-list" id="sidebarLecturerList">
-              <div class="skeleton-line">Đang tải giảng viên...</div>
-            </div>
+        <section class="rail-group">
+          <h2 class="rail-heading">Giảng viên</h2>
+          <div class="lecturer-list" id="sidebarLecturerList">
+            <div class="rail-placeholder">Đang tải giảng viên...</div>
           </div>
+        </section>
 
-          <div class="sidebar-section">
-            <div class="sidebar-label">Cách trả lời</div>
-            <div class="mode-selector" id="studyModeSelector">
-              <button type="button" class="mode-btn active" data-study-mode="standard">
-                <span class="mode-title">Giải thích &amp; Giải bài</span>
-                <span class="mode-sub">Đủ bước, có kiểm tra phép tính</span>
-              </button>
-              <button type="button" class="mode-btn" data-study-mode="socratic">
-                <span class="mode-title">Gợi ý từng bước</span>
-                <span class="mode-sub">Hỏi dẫn dắt, không lộ đáp án ngay</span>
-              </button>
-              <button type="button" class="mode-btn" data-study-mode="fast">
-                <span class="mode-title">Trả lời nhanh</span>
-                <span class="mode-sub">Ngắn gọn, phản hồi nhanh nhất</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="sidebar-card history-card">
-          <div class="history-head">
-            <span class="sidebar-label" style="margin:0">Lịch sử gần đây</span>
-            <button class="btn-link" id="clearHistoryBtn" type="button">Xóa</button>
+        <section class="rail-group rail-history-group">
+          <div class="rail-group-head">
+            <h2 class="rail-heading">Câu hỏi gần đây</h2>
+            <button type="button" class="rail-text-btn" id="clearHistoryBtn">Xóa hết</button>
           </div>
           <div class="history-list" id="chatHistoryList">
-            <div class="history-empty">Chưa có câu hỏi nào.</div>
+            <div class="rail-placeholder">Câu hỏi bạn gửi sẽ lưu tại đây.</div>
           </div>
-        </div>
-      </aside>
+        </section>
+      </div>
 
-      <!-- Main Chatbot Window -->
-      <section class="chat-stage">
-        <div class="stage-header">
-          <div class="stage-lecturer">
-            <div class="lecturer-avatar" id="activeLecturerAvatar">AN</div>
-            <div>
-              <div class="stage-title" id="activeLecturerName">Đang tải trợ giảng...</div>
-              <div class="stage-sub" id="activeLecturerSub">Chọn môn học và bắt đầu đặt câu hỏi</div>
+      <footer class="rail-footer">
+        <div class="server-status" id="healthChip" role="status" aria-live="polite">
+          <span class="status-indicator" id="healthDot"></span>
+          <span class="status-label" id="healthText">Đang kết nối máy chủ...</span>
+        </div>
+      </footer>
+    </aside>
+
+    <!-- Quiet Crisp Paper Workspace -->
+    <div class="workspace">
+      <!-- Contextual System Banner (only shown when bootstrapping or degraded) -->
+      <div class="system-banner hidden" id="systemBanner" role="status" aria-live="polite">
+        <span class="system-banner-text" id="systemBannerText"></span>
+        <button type="button" class="banner-retry-btn hidden" id="bannerRetryBtn">Kiểm tra lại</button>
+      </div>
+
+      <!-- ==================== VIEW 1: HỎI ĐÁP TRỢ GIẢNG ==================== -->
+      <main id="tab-chat" class="view-panel active">
+        <header class="chat-header">
+          <div class="chat-header-main">
+            <div class="lecturer-monogram" id="activeLecturerAvatar" aria-hidden="true">AN</div>
+            <div class="chat-header-info">
+              <div class="chat-lecturer-name" id="activeLecturerName">Đang tải trợ giảng...</div>
+              <div class="chat-lecturer-meta" id="activeLecturerSub">Chọn môn học bên trái để bắt đầu</div>
             </div>
           </div>
-          <div class="stage-actions">
-            <button class="btn-subtle" id="quickCompareBtn" type="button">So sánh với giảng viên khác</button>
-            <button class="btn-subtle" id="clearChatBtn" type="button">Làm mới</button>
+
+          <div class="chat-header-actions">
+            <button type="button" class="ghost-btn" id="quickCompareBtn">So sánh phong cách</button>
+            <button type="button" class="ghost-btn" id="clearChatBtn">Làm mới trang</button>
+          </div>
+        </header>
+
+        <!-- Compact Signature Notation Bar (domain-specific cue) -->
+        <div class="notation-bar hidden" id="notationBar">
+          <span class="notation-bar-label">Ký hiệu giảng viên</span>
+          <div class="notation-items" id="notationItems"></div>
+        </div>
+
+        <div class="chat-scroll" id="chatFeed" aria-live="polite">
+          <div class="chat-column" id="chatColumn">
+            <section class="welcome-sheet" id="chatWelcome">
+              <h1 class="welcome-title" id="welcomeHeading">Hôm nay bạn muốn ôn phần nào?</h1>
+              <p class="welcome-lead" id="welcomeDesc">
+                Đặt câu hỏi về khái niệm, biến đổi công thức, bài tập tính tay hoặc dán lời giải của bạn để kiểm tra lỗi theo đúng ký hiệu giáo trình.
+              </p>
+
+              <div class="starter-section">
+                <div class="starter-section-label" id="starterSubjectLabel">Gợi ý câu hỏi cho môn đang chọn</div>
+                <div class="starter-grid" id="starterGrid"></div>
+              </div>
+            </section>
           </div>
         </div>
 
-        <div class="chat-feed" id="chatFeed">
-          <div class="welcome-box" id="chatWelcome">
-            <div class="welcome-badge">Trợ giảng học tập 24/7</div>
-            <h1 class="welcome-heading" id="welcomeHeading">Hôm nay bạn muốn ôn tập chủ đề nào?</h1>
-            <p class="welcome-desc" id="welcomeDesc">
-              Đặt câu hỏi về khái niệm, công thức, bài tập tính toán hoặc gửi bài làm của bạn để được hướng dẫn theo đúng phong cách giảng viên và trích dẫn giáo trình.
-            </p>
-            <div class="starter-grid" id="starterGrid"></div>
+        <div class="composer-dock">
+          <form class="composer-shell" id="chatForm">
+            <div class="mode-strip" id="studyModeSelector" role="radiogroup" aria-label="Cách trợ giảng phản hồi">
+              <button type="button" class="mode-option active" data-study-mode="standard" aria-checked="true" role="radio">
+                Giải bài chi tiết
+              </button>
+              <button type="button" class="mode-option" data-study-mode="socratic" aria-checked="false" role="radio">
+                Gợi ý từng bước
+              </button>
+              <button type="button" class="mode-option" data-study-mode="fast" aria-checked="false" role="radio">
+                Trả lời nhanh
+              </button>
+            </div>
+
+            <div class="composer-box">
+              <textarea
+                id="chatInput"
+                rows="1"
+                placeholder="Nhập câu hỏi, công thức toán hoặc lời giải cần kiểm tra..."
+                required
+              ></textarea>
+              <button class="send-btn" id="chatSendBtn" type="submit" aria-label="Gửi câu hỏi">
+                <span>Gửi câu hỏi</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 19V5M5 12l7-7 7 7" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="composer-note">
+              <span id="composerDisclaimer">Câu trả lời có dẫn nguồn giáo trình và kiểm chứng phép tính tự động bằng Python.</span>
+              <span class="composer-shortcut">Enter gửi, Shift + Enter xuống dòng</span>
+            </div>
+          </form>
+        </div>
+      </main>
+
+      <!-- ==================== VIEW 2: SO SÁNH HAI GIẢNG VIÊN ==================== -->
+      <main id="tab-compare" class="view-panel">
+        <div class="doc-scroll">
+          <div class="doc-container">
+            <header class="doc-header">
+              <h1 class="doc-title">So sánh hai cách giảng cho cùng một câu hỏi</h1>
+              <p class="doc-lead">
+                Cả hai giảng viên dùng chung một tập đoạn trích giáo trình nhưng trình bày theo ký hiệu, trình tự lập luận và ví dụ riêng của từng khóa học.
+              </p>
+            </header>
+
+            <section class="compare-controls">
+              <form id="compareForm">
+                <div class="control-row">
+                  <span class="control-label">Môn học</span>
+                  <div class="pill-group" id="compareSubjectPills"></div>
+                </div>
+
+                <div class="compare-input-row">
+                  <input
+                    type="text"
+                    id="compareQuestionInput"
+                    class="line-input"
+                    placeholder="Nhập câu hỏi muốn đối chiếu giữa hai giảng viên..."
+                    required
+                  />
+                  <button class="primary-btn" id="compareRunBtn" type="submit">So sánh hai giảng viên</button>
+                </div>
+
+                <div class="preset-row">
+                  <span class="preset-label">Chọn nhanh đề bài</span>
+                  <div class="preset-list" id="comparePresets"></div>
+                </div>
+              </form>
+            </section>
+
+            <section id="compareResultsGrid" class="compare-columns">
+              <div class="empty-prompt">
+                Chọn môn học, nhập câu hỏi hoặc bấm vào một đề bài gợi ý ở trên để xem hai lời giải đặt cạnh nhau.
+              </div>
+            </section>
+
+            <section id="compareRefsBox" class="shared-refs hidden"></section>
           </div>
         </div>
+      </main>
 
-        <form class="composer-bar" id="chatForm">
-          <div class="composer-input-wrap">
-            <textarea
-              id="chatInput"
-              rows="1"
-              placeholder="Nhập câu hỏi bài học hoặc bài tập cần giải... (Enter để gửi, Shift + Enter xuống dòng)"
-              required
-            ></textarea>
-            <button class="btn-send" id="chatSendBtn" type="submit">
-              <span>Gửi</span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                <path d="M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </button>
+      <!-- ==================== VIEW 3: GIÁO TRÌNH VÀ GIẢNG VIÊN ==================== -->
+      <main id="tab-catalog" class="view-panel">
+        <div class="doc-scroll">
+          <div class="doc-container">
+            <header class="doc-header">
+              <h1 class="doc-title">Giáo trình và phong cách giảng viên</h1>
+              <p class="doc-lead">
+                Mỗi môn học gồm hai phong cách giảng dạy đối lập dựa trên giáo trình đại học mở. Chọn giảng viên hợp cách học của bạn để mở khung hỏi đáp ngay.
+              </p>
+            </header>
+
+            <div class="catalog-filter-bar">
+              <div class="pill-group" id="catalogSubjectPills">
+                <button type="button" class="subject-filter active" data-subject="all">Tất cả môn học</button>
+                <button type="button" class="subject-filter" data-subject="machine_learning">Học máy</button>
+                <button type="button" class="subject-filter" data-subject="deep_learning">Học sâu</button>
+                <button type="button" class="subject-filter" data-subject="nlp_llm">NLP và LLM</button>
+              </div>
+            </div>
+
+            <section id="catalogList" class="syllabus-list">
+              <div class="empty-prompt">Đang tải danh mục giáo trình và giảng viên...</div>
+            </section>
           </div>
-          <div class="composer-foot" id="composerDisclaimer">
-            Câu trả lời kèm trích dẫn giáo trình và tự động đối chiếu số học với bài toán tính tay.
-          </div>
-        </form>
-      </section>
+        </div>
+      </main>
     </div>
-  </main>
-
-  <!-- ==================== TAB 2: SO SÁNH 2 GIẢNG VIÊN ==================== -->
-  <main id="tab-compare" class="tab-panel">
-    <div class="container page-container">
-      <div class="page-head-banner">
-        <div>
-          <h2>So sánh 2 phong cách giảng dạy</h2>
-          <p>Gửi cùng một câu hỏi để xem hai giảng viên giải thích, chọn ký hiệu và tiếp cận bài toán khác nhau như thế nào.</p>
-        </div>
-      </div>
-
-      <section class="filter-box">
-        <form id="compareForm">
-          <div class="filter-row">
-            <div class="filter-label">Môn học:</div>
-            <div class="filter-pills" id="compareSubjectPills"></div>
-          </div>
-          <div class="compare-form-row">
-            <input
-              type="text"
-              id="compareQuestionInput"
-              class="form-input"
-              placeholder="Nhập câu hỏi muốn so sánh giữa 2 giảng viên..."
-              required
-            />
-            <button class="btn-primary" id="compareRunBtn" type="submit">Hỏi cả 2 giảng viên</button>
-          </div>
-          <div class="compare-presets-row">
-            <span class="preset-tag-label">Câu hỏi gợi ý:</span>
-            <div class="preset-chips" id="comparePresets"></div>
-          </div>
-        </form>
-      </section>
-
-      <section id="compareResultsGrid" class="compare-grid">
-        <div class="compare-empty">
-          Chọn môn học và bấm <strong>Hỏi cả 2 giảng viên</strong> để xem hai câu trả lời đặt cạnh nhau.
-        </div>
-      </section>
-
-      <section id="compareRefsBox" class="shared-refs-card hidden"></section>
-    </div>
-  </main>
-
-  <!-- ==================== TAB 3: MÔN HỌC & GIẢNG VIÊN (AutoDL Image 2 Layout) ==================== -->
-  <main id="tab-catalog" class="tab-panel">
-    <div class="container page-container">
-      <div class="notice-strip">
-        <span class="notice-icon">ⓘ</span>
-        <span>
-          Chọn môn học và giảng viên phù hợp với cách học của bạn. Bấm <strong>Bắt đầu học</strong> ở bất kỳ giảng viên nào để mở khung chat ngay.
-        </span>
-      </div>
-
-      <!-- AutoDL Image 2 Filter Matrix -->
-      <section class="filter-box">
-        <div class="filter-row">
-          <div class="filter-label">Lọc theo môn:</div>
-          <div class="filter-pills" id="catalogSubjectPills">
-            <button class="filter-pill active" data-subject="all">Tất cả (3 môn)</button>
-            <button class="filter-pill" data-subject="machine_learning">Học máy</button>
-            <button class="filter-pill" data-subject="deep_learning">Học sâu</button>
-            <button class="filter-pill" data-subject="nlp_llm">Xử lý Ngôn ngữ</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- AutoDL Dense Horizontal Lecturer Cards -->
-      <section id="catalogList" class="spec-list">
-        <div class="compare-empty">Đang tải danh sách môn học và giảng viên...</div>
-      </section>
-    </div>
-  </main>
+  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>

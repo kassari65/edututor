@@ -9,7 +9,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 import httpx
@@ -54,6 +54,39 @@ def _model_matches(configured: str, installed_names: set[str]) -> bool:
     if ":" not in target and f"{target}:latest" in installed_names:
         return True
     return False
+
+
+def sort_embedding_data(items: Sequence[Any]) -> list[Any]:
+    """Order OpenAI-compatible embedding items by index, tolerating missing/None index 0.
+
+    Google Gemini's OpenAI-compatible API omits protobuf3 default `"index": 0`, so the
+    OpenAI SDK parses index 0 as `None` while subsequent items carry integer indices `1, 2, ...`.
+    """
+    indexed = list(enumerate(items))
+    if not any(getattr(item, "index", None) is not None for _, item in indexed):
+        return [item for _, item in indexed]
+    return [
+        item
+        for _, item in sorted(
+            indexed,
+            key=lambda pair: (
+                0 if getattr(pair[1], "index", None) is None else int(pair[1].index),
+                pair[0],
+            ),
+        )
+    ]
+
+
+def _upstream_error_summary(exc: APIStatusError) -> str:
+    """Extract a short upstream error summary for server logs without exposing secrets."""
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        err = body.get("error", body)
+        if isinstance(err, dict):
+            msg = err.get("message") or err.get("status")
+            if msg:
+                return str(msg)[:200]
+    return str(getattr(exc, "message", ""))[:200]
 
 
 class AIService:
@@ -161,7 +194,11 @@ class AIService:
             logger.error("Upstream LLM connection failed: %s", type(exc).__name__)
             raise UpstreamAIError(503, "Upstream AI service is currently unreachable.") from exc
         except APIStatusError as exc:
-            logger.error("Upstream LLM returned HTTP %s", exc.status_code)
+            logger.error(
+                "Upstream LLM returned HTTP %s: %s",
+                exc.status_code,
+                _upstream_error_summary(exc),
+            )
             raise UpstreamAIError(
                 502, f"Upstream AI service error (HTTP {exc.status_code})."
             ) from exc
@@ -251,7 +288,11 @@ class AIService:
             logger.error("Upstream LLM streaming connection failed")
             yield 'event: error\ndata: {"detail": "Upstream AI service is unreachable."}\n\n'
         except APIStatusError as exc:
-            logger.error("Upstream LLM streaming returned HTTP %s", exc.status_code)
+            logger.error(
+                "Upstream LLM streaming returned HTTP %s: %s",
+                exc.status_code,
+                _upstream_error_summary(exc),
+            )
             err_payload = {"detail": f"Upstream AI service error (HTTP {exc.status_code})."}
             yield f"event: error\ndata: {json.dumps(err_payload)}\n\n"
         except Exception:
@@ -278,13 +319,17 @@ class AIService:
                 503, "Upstream embedding service is currently unreachable."
             ) from exc
         except APIStatusError as exc:
-            logger.error("Upstream embedding returned HTTP %s", exc.status_code)
+            logger.error(
+                "Upstream embedding returned HTTP %s: %s",
+                exc.status_code,
+                _upstream_error_summary(exc),
+            )
             raise UpstreamAIError(
                 502, f"Upstream embedding service error (HTTP {exc.status_code})."
             ) from exc
 
         latency_ms = round((time.perf_counter() - started) * 1000.0, 2)
-        ordered = sorted(response.data, key=lambda item: item.index)
+        ordered = sort_embedding_data(response.data)
         vectors = [list(item.embedding) for item in ordered]
         dimensions = len(vectors[0]) if vectors else 0
 

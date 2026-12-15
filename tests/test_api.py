@@ -12,7 +12,12 @@ from pydantic import SecretStr
 from app.config import Settings
 from app.main import create_app
 from app.schemas import ChatRequest, ChatResponse, EmbedRequest, EmbedResponse, TokenUsage
-from app.services.llm_client import AIService, UpstreamAIError, _split_think_tags
+from app.services.llm_client import (
+    AIService,
+    UpstreamAIError,
+    _split_think_tags,
+    sort_embedding_data,
+)
 
 
 class FakeAIService(AIService):
@@ -245,3 +250,22 @@ def test_split_think_tags():
     reply, reasoning = _split_think_tags("<think>Tính ma trận W</think>\nKết quả là 1.")
     assert reply == "Kết quả là 1."
     assert reasoning == "Tính ma trận W"
+
+
+def test_sort_embedding_data_handles_gemini_none_index():
+    class _Item:
+        def __init__(self, index: int | None, embedding: list[float]) -> None:
+            self.index = index
+            self.embedding = embedding
+
+    # Gemini omits protobuf3 default `"index": 0`, producing None for index 0
+    gemini_batch = [_Item(None, [0.0]), _Item(1, [1.0]), _Item(2, [2.0])]
+    assert [x.embedding for x in sort_embedding_data(gemini_batch)] == [[0.0], [1.0], [2.0]]
+
+    # Out-of-order response with omitted index 0
+    unordered = [_Item(2, [2.0]), _Item(None, [0.0]), _Item(1, [1.0])]
+    assert [x.embedding for x in sort_embedding_data(unordered)] == [[0.0], [1.0], [2.0]]
+
+    # Provider returning None for every item preserves original order
+    all_none = [_Item(None, [10.0]), _Item(None, [20.0])]
+    assert [x.embedding for x in sort_embedding_data(all_none)] == [[10.0], [20.0]]
