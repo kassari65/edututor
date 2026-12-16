@@ -78,13 +78,6 @@
           </svg>
           <span>Hỏi đáp trợ giảng</span>
         </button>
-        <button type="button" class="rail-nav-item" data-tab="compare">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="4" width="7.5" height="16" rx="1.5" />
-            <rect x="13.5" y="4" width="7.5" height="16" rx="1.5" />
-          </svg>
-          <span>So sánh hai giảng viên</span>
-        </button>
         <button type="button" class="rail-nav-item" data-tab="catalog">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
@@ -147,23 +140,16 @@
           </div>
 
           <div class="chat-header-actions">
-            <button type="button" class="ghost-btn" id="quickCompareBtn">So sánh phong cách</button>
             <button type="button" class="ghost-btn" id="clearChatBtn">Làm mới trang</button>
           </div>
         </header>
-
-        <!-- Compact Signature Notation Bar (domain-specific cue) -->
-        <div class="notation-bar hidden" id="notationBar">
-          <span class="notation-bar-label">Ký hiệu giảng viên</span>
-          <div class="notation-items" id="notationItems"></div>
-        </div>
 
         <div class="chat-scroll" id="chatFeed" aria-live="polite">
           <div class="chat-column" id="chatColumn">
             <section class="welcome-sheet" id="chatWelcome">
               <h1 class="welcome-title" id="welcomeHeading">Hôm nay bạn muốn ôn phần nào?</h1>
               <p class="welcome-lead" id="welcomeDesc">
-                Đặt câu hỏi về khái niệm, biến đổi công thức, bài tập tính tay hoặc dán lời giải của bạn để kiểm tra lỗi theo đúng ký hiệu giáo trình.
+                Đặt câu hỏi về khái niệm, biến đổi công thức, bài tập tính tay hoặc dán lời giải của bạn để kiểm tra lỗi. Với câu hỏi có trong giáo trình, hệ thống sẽ đưa ra 2 cách trả lời để bạn chọn phiên bản phù hợp nhất.
               </p>
 
               <div class="starter-section">
@@ -211,54 +197,7 @@
         </div>
       </main>
 
-      <!-- ==================== VIEW 2: SO SÁNH HAI GIẢNG VIÊN ==================== -->
-      <main id="tab-compare" class="view-panel">
-        <div class="doc-scroll">
-          <div class="doc-container">
-            <header class="doc-header">
-              <h1 class="doc-title">So sánh hai cách giảng cho cùng một câu hỏi</h1>
-              <p class="doc-lead">
-                Cả hai giảng viên dùng chung một tập đoạn trích giáo trình nhưng trình bày theo ký hiệu, trình tự lập luận và ví dụ riêng của từng khóa học.
-              </p>
-            </header>
-
-            <section class="compare-controls">
-              <form id="compareForm">
-                <div class="control-row">
-                  <span class="control-label">Môn học</span>
-                  <div class="pill-group" id="compareSubjectPills"></div>
-                </div>
-
-                <div class="compare-input-row">
-                  <input
-                    type="text"
-                    id="compareQuestionInput"
-                    class="line-input"
-                    placeholder="Nhập câu hỏi muốn đối chiếu giữa hai giảng viên..."
-                    required
-                  />
-                  <button class="primary-btn" id="compareRunBtn" type="submit">So sánh hai giảng viên</button>
-                </div>
-
-                <div class="preset-row">
-                  <span class="preset-label">Chọn nhanh đề bài</span>
-                  <div class="preset-list" id="comparePresets"></div>
-                </div>
-              </form>
-            </section>
-
-            <section id="compareResultsGrid" class="compare-columns">
-              <div class="empty-prompt">
-                Chọn môn học, nhập câu hỏi hoặc bấm vào một đề bài gợi ý ở trên để xem hai lời giải đặt cạnh nhau.
-              </div>
-            </section>
-
-            <section id="compareRefsBox" class="shared-refs hidden"></section>
-          </div>
-        </div>
-      </main>
-
-      <!-- ==================== VIEW 3: GIÁO TRÌNH VÀ GIẢNG VIÊN ==================== -->
+      <!-- ==================== VIEW 2: GIÁO TRÌNH VÀ GIẢNG VIÊN ==================== -->
       <main id="tab-catalog" class="view-panel">
         <div class="doc-scroll">
           <div class="doc-container">

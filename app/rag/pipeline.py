@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass
@@ -13,13 +14,34 @@ from app.rag.query_analyzer import QueryAnalysis, analyze_query, heuristic_analy
 from app.rag.registry import SubjectConfig, SubjectRegistry
 from app.rag.reranker import rerank_knowledge, rerank_persona_exemplars, rrf_fuse_knowledge
 from app.rag.vector_store import DualVectorStore, RetrievedChunk
-from app.rag.verifier import VerificationResult, verify_answer
+from app.rag.verifier import VerificationResult, generate_and_run_math_check, verify_answer
 from app.schemas import ChatMessage, ChatRequest, EmbedRequest, TokenUsage
 from app.services.llm_client import AIService, UpstreamAIError
 
 logger = logging.getLogger("edututor.pipeline")
 
 PipelineMode = Literal["M1", "M2", "M3", "M4", "M5"]
+
+_MIN_BM25_CURRICULUM_SCORE = 2.5
+_MIN_DENSE_CURRICULUM_SCORE = 0.50
+
+
+def has_relevant_curriculum_data(
+    analysis: QueryAnalysis,
+    knowledge_chunks: list[RetrievedChunk],
+) -> bool:
+    """Return True only when the query is in scope and backed by strong retrieved docs."""
+    if not analysis.in_subject_scope or not knowledge_chunks:
+        return False
+    max_bm25 = max(
+        float(c.metadata.get("bm25_score", c.score if c.channel == "bm25" else 0.0))
+        for c in knowledge_chunks
+    )
+    max_dense = max(
+        float(c.metadata.get("dense_score", c.score if c.channel == "dense" else 0.0))
+        for c in knowledge_chunks
+    )
+    return max_bm25 >= _MIN_BM25_CURRICULUM_SCORE or max_dense >= _MIN_DENSE_CURRICULUM_SCORE
 
 
 @dataclass(frozen=True)
@@ -241,6 +263,8 @@ class TutorPipeline:
         run_verification: bool,
         qa_ms: float,
         ret_ms: float,
+        run_groundedness_llm: bool = True,
+        precomputed_math: tuple[str | None, bool, str | None] | None = None,
     ) -> TutorRunOutput:
         system_prompt, user_prompt = build_dynamic_prompt(
             subject_name=subject.display_name,
@@ -270,7 +294,12 @@ class TutorPipeline:
         verification: VerificationResult | None = None
         ver_ms = 0.0
         final_answer = chat_resp.reply
-        if flags.use_verification and run_verification and self._settings.rag_enable_verification:
+        if (
+            flags.use_verification
+            and run_verification
+            and self._settings.rag_enable_verification
+            and analysis.in_subject_scope
+        ):
             t_ver = time.perf_counter()
             verification = await verify_answer(
                 analysis=analysis,
@@ -278,6 +307,8 @@ class TutorPipeline:
                 knowledge_chunks=knowledge_chunks,
                 ai_service=self._ai,
                 math_timeout_seconds=self._settings.rag_math_timeout_seconds,
+                run_groundedness_llm=run_groundedness_llm,
+                precomputed_math=precomputed_math,
             )
             ver_ms = round((time.perf_counter() - t_ver) * 1000.0, 2)
             if verification.math_verification_ran and verification.math_verified is False:
@@ -344,7 +375,9 @@ class TutorPipeline:
         knowledge_chunks: list[RetrievedChunk] = []
         persona_exemplars: list[RetrievedChunk] = []
         pedagogy_moves: list[RetrievedChunk] = []
-        if flags.use_rag or flags.use_persona_retrieval or flags.use_pedagogy:
+        if analysis.in_subject_scope and (
+            flags.use_rag or flags.use_persona_retrieval or flags.use_pedagogy
+        ):
             # Embed original + English rewrite so BGE-M3 captures both Vietnamese and English terms
             embed_input = (
                 f"{analysis.original_query}\n{analysis.english_query}"
@@ -435,3 +468,162 @@ class TutorPipeline:
             outputs.append(out)
 
         return analysis, shared_knowledge, outputs
+
+    async def answer_adaptive(
+        self,
+        *,
+        subject_id: str,
+        persona_id: str,
+        question: str,
+        pipeline_mode: PipelineMode = "M5",
+        temperature: float = 0.25,
+        max_tokens: int = 2048,
+        enable_thinking: bool = False,
+        run_verification: bool = True,
+    ) -> tuple[QueryAnalysis, list[RetrievedChunk], bool, list[TutorRunOutput]]:
+        """Adaptive chat: return 2 lecturer options when curriculum data matches, else 1 reply."""
+        subject = self.registry.get_subject(subject_id)
+        primary_persona = self.registry.get_persona(subject_id, persona_id)
+        flags = MODE_CONFIGS[pipeline_mode]
+
+        t_qa = time.perf_counter()
+        if flags.use_hybrid_bm25 or flags.use_pedagogy or flags.use_verification:
+            analysis = await analyze_query(question, subject.display_name, self._ai, use_llm=True)
+        else:
+            analysis = heuristic_analyze(question)
+        qa_ms = round((time.perf_counter() - t_qa) * 1000.0, 2)
+
+        t_ret = time.perf_counter()
+        q_vec: list[float] | None = None
+        shared_knowledge: list[RetrievedChunk] = []
+        if analysis.in_subject_scope and flags.use_rag:
+            embed_input = (
+                f"{analysis.original_query}\n{analysis.english_query}"
+                if analysis.english_query != analysis.original_query
+                else analysis.original_query
+            )
+            q_vec = await self._embed_query(embed_input)
+            shared_knowledge = await self._retrieve_knowledge(subject, analysis, q_vec, flags)
+        shared_ret_ms = round((time.perf_counter() - t_ret) * 1000.0, 2)
+
+        has_curriculum = has_relevant_curriculum_data(analysis, shared_knowledge)
+        all_personas = list(subject.personas.values())
+        ordered_personas = [primary_persona] + [
+            p for p in all_personas if p.persona_id != primary_persona.persona_id
+        ]
+
+        # When no matching curriculum material exists, generate only 1 clean answer (no choice UI)
+        if not has_curriculum or len(ordered_personas) < 2:
+            if not analysis.in_subject_scope:
+                shared_knowledge = []
+                exemplars, ped_moves = [], []
+            else:
+                exemplars, ped_moves = self._retrieve_persona_and_pedagogy(
+                    subject,
+                    primary_persona.persona_id,
+                    primary_persona.profile,
+                    analysis,
+                    q_vec,
+                    flags,
+                )
+            single = await self._generate_and_verify(
+                subject=subject,
+                persona_id=primary_persona.persona_id,
+                persona_display_name=primary_persona.display_name,
+                persona_profile=primary_persona.profile,
+                analysis=analysis,
+                knowledge_chunks=shared_knowledge,
+                persona_exemplars=exemplars,
+                pedagogy_moves=ped_moves,
+                pipeline_mode=pipeline_mode,
+                flags=flags,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                enable_thinking=enable_thinking,
+                run_verification=run_verification and has_curriculum,
+                qa_ms=qa_ms,
+                ret_ms=shared_ret_ms,
+                run_groundedness_llm=False,
+            )
+            return analysis, shared_knowledge, False, [single]
+
+        # Curriculum matched: prepare both lecturer options sharing the exact same textbook chunks
+        selected_personas = ordered_personas[:2]
+        persona_contexts = [
+            (
+                p,
+                *self._retrieve_persona_and_pedagogy(
+                    subject, p.persona_id, p.profile, analysis, q_vec, flags
+                ),
+            )
+            for p in selected_personas
+        ]
+
+        need_shared_math = (
+            flags.use_verification
+            and run_verification
+            and self._settings.rag_enable_verification
+            and analysis.needs_math_verification
+        )
+        math_task = (
+            generate_and_run_math_check(
+                query=analysis.original_query,
+                ai_service=self._ai,
+                math_timeout_seconds=self._settings.rag_math_timeout_seconds,
+            )
+            if need_shared_math
+            else None
+        )
+
+        # Generate both lecturer answers concurrently; compute Python math check once if needed
+        async def _run_persona(
+            p: Any,
+            ex: list[RetrievedChunk],
+            ped: list[RetrievedChunk],
+            pre_math: tuple[str | None, bool, str | None] | None,
+        ) -> TutorRunOutput:
+            return await self._generate_and_verify(
+                subject=subject,
+                persona_id=p.persona_id,
+                persona_display_name=p.display_name,
+                persona_profile=p.profile,
+                analysis=analysis,
+                knowledge_chunks=shared_knowledge,
+                persona_exemplars=ex,
+                pedagogy_moves=ped,
+                pipeline_mode=pipeline_mode,
+                flags=flags,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                enable_thinking=enable_thinking,
+                run_verification=run_verification,
+                qa_ms=qa_ms,
+                ret_ms=shared_ret_ms,
+                run_groundedness_llm=False,
+                precomputed_math=pre_math,
+            )
+
+        precomputed_math: tuple[str | None, bool, str | None] | None = None
+        if math_task is not None:
+            precomputed_math = await math_task
+
+        raw_results = await asyncio.gather(
+            *(_run_persona(p, ex, ped, precomputed_math) for p, ex, ped in persona_contexts),
+            return_exceptions=True,
+        )
+
+        outputs: list[TutorRunOutput] = []
+        first_err: Exception | None = None
+        for res in raw_results:
+            if isinstance(res, Exception):
+                if first_err is None:
+                    first_err = res
+                logger.warning("One dual-response option failed; degrading cleanly: %s", res)
+            else:
+                outputs.append(res)
+
+        if not outputs:
+            assert first_err is not None
+            raise first_err
+
+        return analysis, shared_knowledge, len(outputs) >= 2, outputs

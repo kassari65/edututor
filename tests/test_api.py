@@ -11,6 +11,9 @@ from pydantic import SecretStr
 
 from app.config import Settings
 from app.main import create_app
+from app.rag.pipeline import has_relevant_curriculum_data
+from app.rag.query_analyzer import _detect_vietnamese, heuristic_analyze
+from app.rag.vector_store import RetrievedChunk
 from app.schemas import ChatRequest, ChatResponse, EmbedRequest, EmbedResponse, TokenUsage
 from app.services.llm_client import (
     AIService,
@@ -323,3 +326,108 @@ def test_eval_summary_and_live_telemetry(client: TestClient):
     assert live["math_pass_rate"] == 1.0
     assert live["latency_percentiles_ms"]["p50"] == 2600.0
     assert len(live["recent_events"]) == 2
+
+
+def test_vietnamese_detection_and_scope():
+    # Pure arithmetic, symbols, and unaccented Vietnamese must default to Vietnamese
+    assert _detect_vietnamese("1+1=2") is True
+    assert _detect_vietnamese("2 * 5 = ?") is True
+    assert _detect_vietnamese("SVM") is True
+    assert _detect_vietnamese("svm la gi") is True
+    assert _detect_vietnamese("giai thich dum em graident desent vs sgd khac j nhau z") is True
+    assert _detect_vietnamese("Phân biệt functional margin và geometric margin") is True
+
+    # Genuine English prose remains English
+    assert _detect_vietnamese("What is functional margin in SVM?") is False
+    assert _detect_vietnamese("Explain backpropagation in CNN") is False
+
+    # Pure arithmetic & greetings are out of curriculum scope
+    qa_arith = heuristic_analyze("1+1=2")
+    assert qa_arith.is_vietnamese is True
+    assert qa_arith.in_subject_scope is False
+
+    qa_svm = heuristic_analyze("Phân biệt functional margin và geometric margin trong SVM")
+    assert qa_svm.is_vietnamese is True
+    assert qa_svm.in_subject_scope is True
+
+
+def test_has_relevant_curriculum_data_thresholds():
+    in_scope = heuristic_analyze("Phân biệt functional margin và geometric margin trong SVM")
+    out_scope = heuristic_analyze("1+1=2")
+    strong_bm25 = RetrievedChunk(
+        item_id="ml_1", content="Functional margin", score=0.9, channel="hybrid",
+        metadata={"bm25_score": 12.4},
+    )
+    weak_noise = RetrievedChunk(
+        item_id="ml_2", content="Unrelated snippet", score=0.2, channel="hybrid",
+        metadata={"bm25_score": 1.1, "dense_score": 0.28},
+    )
+    strong_dense = RetrievedChunk(
+        item_id="ml_3", content="SVM geometric margin", score=0.8, channel="hybrid",
+        metadata={"dense_score": 0.68},
+    )
+
+    assert has_relevant_curriculum_data(out_scope, [strong_bm25]) is False
+    assert has_relevant_curriculum_data(in_scope, []) is False
+    assert has_relevant_curriculum_data(in_scope, [weak_noise]) is False
+    assert has_relevant_curriculum_data(in_scope, [strong_bm25]) is True
+    assert has_relevant_curriculum_data(in_scope, [strong_dense]) is True
+
+
+def test_adaptive_chat_single_vs_dual(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    headers = {"X-API-Key": "test-secret-key-1"}
+    pipeline = client.app.state.tutor_pipeline
+    pipeline._ai = client.app.state.ai_service
+
+    # 1. Out-of-curriculum arithmetic -> single Vietnamese response, no citations, no dual choice
+    res_single = client.post(
+        "/api/v1/tutor/chat/adaptive",
+        json={
+            "subject_id": "machine_learning",
+            "persona_id": "ml_andrew_ng",
+            "question": "1+1=2",
+        },
+        headers=headers,
+    )
+    assert res_single.status_code == 200
+    body_single = res_single.json()
+    assert body_single["mode"] == "single"
+    assert body_single["has_curriculum_data"] is False
+    assert len(body_single["options"]) == 1
+    assert body_single["shared_citations"] == []
+
+    # 2. In-curriculum question with strong retrieved textbook chunks -> dual lecturer options
+    strong_chunk = RetrievedChunk(
+        item_id="cs229_svm_01",
+        content="Functional margin is y(w^T x + b), geometric margin is y(w^T x + b)/||w||.",
+        score=0.92,
+        channel="bm25",
+        metadata={
+            "source_title": "Stanford CS229",
+            "chapter": "SVM",
+            "section": "Margins",
+            "bm25_score": 18.5,
+        },
+    )
+    monkeypatch.setattr(
+        pipeline.store,
+        "search_knowledge_bm25",
+        lambda *args, **kwargs: [strong_chunk],
+    )
+    res_dual = client.post(
+        "/api/v1/tutor/chat/adaptive",
+        json={
+            "subject_id": "machine_learning",
+            "persona_id": "ml_andrew_ng",
+            "question": "Phân biệt functional margin và geometric margin trong SVM",
+        },
+        headers=headers,
+    )
+    assert res_dual.status_code == 200
+    body_dual = res_dual.json()
+    assert body_dual["mode"] == "dual"
+    assert body_dual["has_curriculum_data"] is True
+    assert len(body_dual["options"]) == 2
+    assert body_dual["options"][0]["persona_id"] == "ml_andrew_ng"
+    assert body_dual["options"][1]["persona_id"] == "ml_kilian_weinberger"
+    assert len(body_dual["shared_citations"]) == 1

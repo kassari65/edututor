@@ -572,47 +572,6 @@ summary:focus-visible {
   background: var(--paper-tint);
 }
 
-/* Signature Notation Strip */
-.notation-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 28px;
-  background: var(--paper-tint);
-  border-bottom: 1px solid var(--rule);
-  font-size: 12.5px;
-  overflow-x: auto;
-  flex-shrink: 0;
-  scrollbar-width: none;
-}
-
-.notation-bar::-webkit-scrollbar {
-  display: none;
-}
-
-.notation-bar-label {
-  color: var(--ink-faint);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.notation-items {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-
-.notation-token {
-  padding: 2px 8px;
-  border-radius: 4px;
-  border: 1px solid var(--rule);
-  background: var(--paper);
-  color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
 /* ==========================================================================
    Chat Feed & Welcome Sheet
    ========================================================================== */
@@ -627,11 +586,19 @@ summary:focus-visible {
 
 .chat-column {
   width: 100%;
-  max-width: var(--measure);
+  max-width: 980px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 24px;
+}
+
+.welcome-sheet,
+.turn-user,
+.turn-assistant:not(.turn-dual) {
+  width: 100%;
+  max-width: var(--measure);
+  margin-inline: auto;
 }
 
 .welcome-sheet {
@@ -798,6 +765,107 @@ summary:focus-visible {
   color: var(--verified);
   font-size: 12px;
   font-weight: 600;
+}
+
+.signal-chosen {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--pen-soft);
+  border: 1px solid var(--pen-rule);
+  color: var(--pen);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Inline Dual-Response Picker inside Chat */
+.turn-dual {
+  width: 100%;
+  max-width: 980px;
+  margin-inline: auto;
+}
+
+.dual-choice-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.dual-choice-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dual-choice-meta {
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+
+.dual-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.choice-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  overflow: hidden;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.choice-card:hover {
+  border-color: var(--board);
+  box-shadow: 0 6px 20px rgba(19, 43, 38, 0.06);
+}
+
+.choice-card.is-picked {
+  border-color: var(--pen);
+  box-shadow: 0 0 0 1px var(--pen);
+}
+
+.choice-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: var(--paper-tint);
+  border-bottom: 1px solid var(--rule);
+}
+
+.choice-card-body {
+  padding: 16px 18px;
+  flex: 1;
+  min-width: 0;
+}
+
+.choice-card-math {
+  padding: 0 16px 12px;
+}
+
+.choice-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--rule);
+  background: var(--paper-tint);
+}
+
+.btn-pick-option {
+  padding: 7px 14px;
+  font-size: 13px;
 }
 
 .signal-socratic {
@@ -1310,28 +1378,6 @@ summary:focus-visible {
   color: var(--ink-soft);
 }
 
-/* Compare Controls */
-.compare-controls {
-  padding: 20px 22px;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-lg);
-  background: var(--paper-tint);
-  margin-bottom: 24px;
-}
-
-.control-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.control-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink-soft);
-}
-
 .pill-group {
   display: flex;
   flex-wrap: wrap;
@@ -1361,28 +1407,6 @@ summary:focus-visible {
   color: #ffffff;
 }
 
-.compare-input-row {
-  display: flex;
-  gap: 10px;
-  margin-top: 14px;
-}
-
-.line-input {
-  flex: 1;
-  padding: 10px 14px;
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-md);
-  background: var(--paper);
-  color: var(--ink);
-  font-size: 14.5px;
-}
-
-.line-input:focus {
-  outline: none;
-  border-color: var(--board);
-  box-shadow: 0 0 0 3px rgba(19, 43, 38, 0.09);
-}
-
 .primary-btn {
   padding: 10px 18px;
   border: none;
@@ -1405,53 +1429,6 @@ summary:focus-visible {
   cursor: not-allowed;
 }
 
-.preset-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--rule);
-  flex-wrap: wrap;
-}
-
-.preset-label {
-  font-size: 12.5px;
-  color: var(--ink-faint);
-  padding-top: 4px;
-  white-space: nowrap;
-}
-
-.preset-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.preset-btn {
-  padding: 5px 11px;
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-sm);
-  background: var(--paper);
-  color: var(--ink-soft);
-  font-size: 12.5px;
-  cursor: pointer;
-  text-align: left;
-}
-
-.preset-btn:hover {
-  border-color: var(--pen);
-  color: var(--pen);
-  background: var(--pen-soft);
-}
-
-/* Side-by-side Compare Columns */
-.compare-columns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-
 .empty-prompt {
   grid-column: 1 / -1;
   padding: 40px 24px;
@@ -1462,56 +1439,7 @@ summary:focus-visible {
   font-size: 14.5px;
 }
 
-.compare-sheet {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-lg);
-  background: var(--paper);
-  overflow: hidden;
-}
-
-.compare-sheet-head {
-  padding: 16px 20px;
-  background: var(--paper-tint);
-  border-bottom: 1px solid var(--rule);
-}
-
-.compare-sheet-head h2 {
-  margin: 0 0 4px;
-  font-family: var(--font-display);
-  font-size: 19px;
-  font-weight: 600;
-  color: var(--board);
-}
-
-.compare-sheet-disclaimer {
-  font-size: 12.5px;
-  color: var(--ink-soft);
-  line-height: 1.45;
-}
-
-.compare-sheet-body {
-  padding: 20px;
-  flex: 1;
-}
-
-.shared-refs {
-  margin-top: 24px;
-  padding: 18px 20px;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-lg);
-  background: var(--paper-tint);
-}
-
-.shared-refs-title {
-  margin: 0 0 12px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-/* Syllabus Directory (View 3) */
+/* Syllabus Directory (View 2) */
 .catalog-filter-bar {
   margin-bottom: 24px;
 }
@@ -1716,14 +1644,6 @@ summary:focus-visible {
     padding: 12px 16px;
   }
 
-  .chat-header-actions .ghost-btn:first-child {
-    display: none;
-  }
-
-  .notation-bar {
-    padding: 8px 16px;
-  }
-
   .chat-scroll {
     padding: 20px 16px;
   }
@@ -1737,13 +1657,9 @@ summary:focus-visible {
   }
 
   .starter-grid,
-  .compare-columns,
+  .dual-choice-grid,
   .persona-pair {
     grid-template-columns: 1fr;
-  }
-
-  .compare-input-row {
-    flex-direction: column;
   }
 
   .doc-scroll {

@@ -269,3 +269,14 @@ class TutorCompareResponse(BaseModel):
     query_analysis: QueryAnalysisSchema
     shared_citations: list[CitationItem]
     results: list[TutorChatResponse]
+
+
+class TutorAdaptiveChatResponse(BaseModel):
+    subject_id: str
+    question: str
+    pipeline_mode: PipelineModeLiteral
+    mode: Literal["single", "dual"]
+    has_curriculum_data: bool
+    query_analysis: QueryAnalysisSchema
+    shared_citations: list[CitationItem]
+    options: list[TutorChatResponse]

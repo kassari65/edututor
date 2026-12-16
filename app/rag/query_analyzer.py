@@ -47,6 +47,30 @@ _FORMULA_PATTERNS = re.compile(
     r"(công thức|quy tắc cập nhật|viết công thức|ký hiệu|formula|equation|update rule)",
     re.IGNORECASE,
 )
+_VI_DIACRITIC_RE = re.compile(
+    r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]"
+)
+_ASCII_WORD_RE = re.compile(r"[a-zA-Z]{2,}")
+_EN_PROSE_WORDS = {
+    "what", "why", "how", "when", "where", "which", "who",
+    "explain", "describe", "define", "compare", "calculate", "compute",
+    "derive", "prove", "show", "find", "give", "tell", "help", "check",
+    "difference", "between", "does", "do", "did", "can", "could", "should",
+    "would", "is", "are", "was", "were", "the", "this", "that", "these",
+    "those", "please", "about", "using", "with", "from", "into", "your",
+    "my", "me", "answer", "question", "example", "step",
+}
+_VI_UNACCENTED_WORDS = {
+    "la", "gi", "khong", "ko", "nhu", "nao", "tai", "sao", "vi",
+    "tinh", "giai", "thich", "giup", "em", "ban", "cua", "trong", "va",
+    "cho", "voi", "thi", "co", "khac", "nhau", "dum", "sai", "dung",
+    "bao", "nhieu", "hay", "hoac", "duoc", "dc", "neu", "khi", "tu",
+}
+_PURE_ARITHMETIC_RE = re.compile(r"^\s*[\d\s+\-*/=().,^?:]+\s*$")
+_CHITCHAT_RE = re.compile(
+    r"^\s*(xin\s+ch[aà]o|ch[aà]o(?:\s+b[ạa]n|\s+th[ầa]y|\s+c[ôo])?|hi+|hello|hey|alo|test|ok|c[ảa]m\s+[ơo]n|thanks?)[\s!?.]*$",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -58,15 +82,37 @@ class QueryAnalysis:
     pedagogical_move: PedagogyMove
     needs_math_verification: bool
     is_vietnamese: bool
+    in_subject_scope: bool = True
 
 
 def _detect_vietnamese(text: str) -> bool:
-    return bool(
-        re.search(
-            r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]",
-            text.lower(),
-        )
-    )
+    """Default to Vietnamese unless the query is clearly English prose."""
+    low = text.lower()
+    if _VI_DIACRITIC_RE.search(low):
+        return True
+    words = _ASCII_WORD_RE.findall(low)
+    if not words:
+        # Pure numbers, arithmetic, or math symbols (e.g. "1+1=2") -> reply in Vietnamese
+        return True
+    word_set = set(words)
+    vi_hits = len(word_set & _VI_UNACCENTED_WORDS)
+    en_hits = len(word_set & _EN_PROSE_WORDS)
+    if vi_hits > 0 and vi_hits >= en_hits:
+        return True
+    if en_hits >= 2 or (en_hits == 1 and len(words) >= 3 and vi_hits == 0):
+        return False
+    return True
+
+
+def _is_obvious_out_of_scope(query: str) -> bool:
+    stripped = query.strip()
+    if not stripped:
+        return True
+    if _PURE_ARITHMETIC_RE.match(stripped):
+        return True
+    if _CHITCHAT_RE.match(stripped):
+        return True
+    return False
 
 
 def _rule_based_intent(query: str) -> tuple[IntentType, bool]:
@@ -108,7 +154,8 @@ def _extract_json_object(raw: str) -> dict | None:
 
 def heuristic_analyze(query: str) -> QueryAnalysis:
     """Zero-latency deterministic fallback when LLM query analysis is skipped or fails."""
-    intent, needs_math = _rule_based_intent(query)
+    out_of_scope = _is_obvious_out_of_scope(query)
+    intent, needs_math = ("concept", False) if out_of_scope else _rule_based_intent(query)
     return QueryAnalysis(
         original_query=query,
         intent=intent,
@@ -117,6 +164,7 @@ def heuristic_analyze(query: str) -> QueryAnalysis:
         pedagogical_move=_intent_to_pedagogy_move(intent),
         needs_math_verification=needs_math,
         is_vietnamese=_detect_vietnamese(query),
+        in_subject_scope=not out_of_scope,
     )
 
 
@@ -128,7 +176,7 @@ async def analyze_query(
 ) -> QueryAnalysis:
     """Classify student intent and produce a concise English query for cross-lingual BM25."""
     fallback = heuristic_analyze(query)
-    if not use_llm:
+    if not use_llm or not fallback.in_subject_scope:
         return fallback
 
     system_prompt = (
@@ -137,12 +185,17 @@ async def analyze_query(
         '{"intent": "concept|formula|calculation|derivation|hint|check_error", '
         '"english_query": "concise technical English search query for BM25", '
         '"topic_hint": "short snake_case topic tag", '
-        '"needs_math_verification": true_or_false}\n'
+        '"needs_math_verification": true_or_false, '
+        '"in_subject_scope": true_or_false}\n'
         "Rules:\n"
         "- Use intent='hint' if the student asks for a hint without revealing the full answer.\n"
         "- Use intent='check_error' if the student shares an attempt/claim to verify.\n"
         "- Use intent='calculation' and needs_math_verification=true for numeric calculations.\n"
-        "- Translate Vietnamese academic terms into standard English in english_query."
+        "- Translate Vietnamese academic terms into standard English in english_query.\n"
+        "- Set in_subject_scope=true if the question is about AI, Machine Learning, "
+        "Deep Learning, NLP/LLM, math used in AI, or claims about the course textbook.\n"
+        "- Set in_subject_scope=false ONLY for casual greetings, elementary arithmetic "
+        "(like 1+1=2), or everyday topics unrelated to AI/CS (weather, cooking, sports)."
     )
 
     try:
@@ -174,8 +227,11 @@ async def analyze_query(
 
         eng_q = str(data.get("english_query", "")).strip() or fallback.english_query
         topic_hint = str(data.get("topic_hint", "")).strip().lower()[:48]
+        in_scope = bool(data.get("in_subject_scope", True))
         needs_math = bool(data.get("needs_math_verification", fallback.needs_math_verification))
-        if intent == "calculation":
+        if not in_scope:
+            needs_math = False
+        elif intent == "calculation":
             needs_math = True
         if intent in {"hint", "check_error"}:
             needs_math = False
@@ -188,6 +244,7 @@ async def analyze_query(
             pedagogical_move=_intent_to_pedagogy_move(intent),
             needs_math_verification=needs_math,
             is_vietnamese=fallback.is_vietnamese,
+            in_subject_scope=in_scope,
         )
     except Exception as exc:
         logger.warning("Query analysis fell back to heuristics: %s", exc)

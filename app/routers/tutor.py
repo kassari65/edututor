@@ -17,6 +17,7 @@ from app.schemas import (
     QueryAnalysisSchema,
     SubjectInfo,
     SubjectsResponse,
+    TutorAdaptiveChatResponse,
     TutorChatRequest,
     TutorChatResponse,
     TutorCompareRequest,
@@ -239,6 +240,70 @@ async def tutor_chat(
                 total_ms=(time.perf_counter() - started) * 1000.0,
                 error_detail=exc.detail,
             )
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
+@router.post("/chat/adaptive", response_model=TutorAdaptiveChatResponse)
+@limiter.limit(_chat_limit)
+async def tutor_chat_adaptive(
+    request: Request,
+    response: Response,
+    payload: TutorChatRequest,
+    pipeline: TutorPipeline = Depends(get_tutor_pipeline),
+) -> TutorAdaptiveChatResponse:
+    """Return 2 lecturer options when curriculum data matches, else 1 direct reply."""
+    started = time.perf_counter()
+    telemetry = getattr(request.app.state, "telemetry", None)
+    try:
+        analysis, shared_chunks, has_curriculum, outputs = await pipeline.answer_adaptive(
+            subject_id=payload.subject_id,
+            persona_id=payload.persona_id,
+            question=payload.question,
+            pipeline_mode=payload.pipeline_mode,
+            temperature=payload.temperature,
+            max_tokens=payload.max_tokens,
+            enable_thinking=payload.enable_thinking,
+            run_verification=payload.run_verification,
+        )
+        if telemetry is not None:
+            total_ms = (time.perf_counter() - started) * 1000.0
+            gen_ms = max((o.latency_ms.get("generation", 0.0) for o in outputs), default=0.0)
+            prompt_tokens = sum(o.usage.prompt_tokens for o in outputs if o.usage)
+            comp_tokens = sum(o.usage.completion_tokens for o in outputs if o.usage)
+            telemetry.record(
+                endpoint="/api/v1/tutor/chat/adaptive",
+                subject_id=payload.subject_id,
+                persona_id=" | ".join(o.persona_id for o in outputs),
+                pipeline_mode=payload.pipeline_mode,
+                intent=analysis.intent,
+                status="ok",
+                total_ms=total_ms,
+                query_analysis_ms=outputs[0].latency_ms.get("query_analysis", 0.0),
+                retrieval_ms=outputs[0].latency_ms.get("retrieval", 0.0),
+                generation_ms=gen_ms,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=comp_tokens,
+                citations_count=len(shared_chunks),
+            )
+        return TutorAdaptiveChatResponse(
+            subject_id=payload.subject_id,
+            question=payload.question,
+            pipeline_mode=payload.pipeline_mode,
+            mode="dual" if (has_curriculum and len(outputs) >= 2) else "single",
+            has_curriculum_data=has_curriculum,
+            query_analysis=QueryAnalysisSchema(
+                intent=analysis.intent,
+                english_query=analysis.english_query,
+                topic_hint=analysis.topic_hint,
+                pedagogical_move=analysis.pedagogical_move,
+                needs_math_verification=analysis.needs_math_verification,
+            ),
+            shared_citations=_to_citations(shared_chunks),
+            options=[_to_chat_response(o) for o in outputs],
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc).strip("'\"")) from exc
+    except UpstreamAIError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 

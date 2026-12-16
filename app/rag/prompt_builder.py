@@ -104,6 +104,25 @@ def build_dynamic_prompt(
         else "Answer clearly in English while preserving exact mathematical notation."
     )
 
+    # General / out-of-curriculum questions (e.g. "1+1=2", greetings): reply cleanly
+    if not analysis.in_subject_scope:
+        if analysis.is_vietnamese:
+            system = (
+                "Bạn là trợ giảng AI EduTutor thân thiện. Hãy trả lời trực tiếp, ngắn gọn "
+                "và chính xác câu hỏi phổ thông của người dùng bằng tiếng Việt. "
+                "Không bịa trích dẫn [S1], [S2]. Ở cuối câu trả lời, nhắc nhẹ trong 1 câu "
+                f"rằng bạn chuyên sâu về môn {subject_name} và các giáo trình AI đại học "
+                "(Học máy, Học sâu, NLP & LLM)."
+            )
+        else:
+            system = (
+                "You are EduTutor, a friendly AI tutor. Answer the user's general question "
+                "concisely and accurately in English without inventing any [S1] citations. "
+                "Briefly mention in one sentence that you specialize in "
+                f"{subject_name} and university AI coursework."
+            )
+        return system, analysis.original_query
+
     # M1: Baseline LLM (no RAG, no Persona, no Pedagogy)
     if not use_rag and not use_persona_profile:
         system = (

@@ -18,7 +18,7 @@ Hệ thống hỗ trợ chạy **LLM (`qwen3:8b`)** và **Embedding (`bge-m3`)**
 ## 1. Kiến trúc luồng API
 
 ```text
-Web Frontend (Trợ giảng Chat · So sánh 2 Giảng viên · Giáo trình)
+Web Frontend (Trợ giảng Chat chọn 2 phương án · Giáo trình)
         │  HTTPS
         ▼
 FastAPI Backend (CORS + Rate Limit + Dual-Retrieval RAG + Math Verifier + Telemetry)
@@ -79,6 +79,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 | `POST` | `/api/v1/embeddings` | Tạo vector embedding cho pipeline RAG |
 | `GET` | `/api/v1/tutor/subjects` | Danh sách 3 môn AI, 6 persona giảng viên và số chunk đã index |
 | `POST` | `/api/v1/tutor/chat` | Dual-Retrieval Persona-Aware RAG (`M1`–`M5`) + Groundedness & Code Math Verification |
+| `POST` | `/api/v1/tutor/chat/adaptive` | Chat thích ứng: trả về 2 phương án giảng viên để chọn khi khớp giáo trình, hoặc 1 câu trả lời trực tiếp khi ngoài giáo trình |
 | `POST` | `/api/v1/tutor/compare` | So sánh 2 Persona giảng viên song song trên cùng 1 Knowledge Context |
 | `GET` | `/api/v1/eval/summary` | Báo cáo benchmark `M1`–`M5`, phân vị độ trễ và live runtime telemetry |
 

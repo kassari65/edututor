@@ -181,6 +181,37 @@ def _check_numeric_alignment(answer_text: str, math_stdout: str) -> tuple[bool, 
     return True, None
 
 
+async def generate_and_run_math_check(
+    *,
+    query: str,
+    ai_service: AIService,
+    math_timeout_seconds: float = 3.0,
+) -> tuple[str | None, bool, str | None]:
+    """Generate and run sandboxed Python math verification once (reusable across dual answers)."""
+    code_prompt = (
+        "Write a short, self-contained Python script using only `math`, `numpy`, `sympy`, "
+        "or `json` to independently compute the exact numeric answer(s) to the problem below. "
+        "The LAST line printed MUST be `print(json.dumps({...}))` with rounded floats "
+        "(4 decimals) or exact integers. Output ONLY Python code, no explanation.\n\n"
+        f"Problem: {query}"
+    )
+    try:
+        code_resp = await ai_service.chat(
+            ChatRequest(
+                messages=[ChatMessage(role="user", content=code_prompt)],
+                temperature=0.0,
+                max_tokens=450,
+                enable_thinking=False,
+            )
+        )
+        code = _extract_python_code(code_resp.reply)
+        ok, stdout = execute_safe_math_code(code, timeout_seconds=math_timeout_seconds)
+        return code, ok, stdout
+    except Exception as exc:
+        logger.warning("Math verification failed cleanly: %s", exc)
+        return None, False, f"Math verification unavailable: {type(exc).__name__}"
+
+
 async def verify_answer(
     *,
     analysis: QueryAnalysis,
@@ -188,6 +219,8 @@ async def verify_answer(
     knowledge_chunks: list[RetrievedChunk],
     ai_service: AIService,
     math_timeout_seconds: float = 3.0,
+    run_groundedness_llm: bool = True,
+    precomputed_math: tuple[str | None, bool, str | None] | None = None,
 ) -> VerificationResult:
     """Run Layer A (Groundedness + Citation Check) and Layer B (Sandboxed Code Math Check)."""
     result = VerificationResult()
@@ -198,7 +231,7 @@ async def verify_answer(
     max_idx = len(knowledge_chunks)
     result.citations_valid = all(1 <= i <= max_idx for i in cited)
 
-    if knowledge_chunks:
+    if knowledge_chunks and run_groundedness_llm:
         snippets = "\n\n".join(
             f"[S{i}] {c.content[:500]}" for i, c in enumerate(knowledge_chunks, start=1)
         )
@@ -233,36 +266,22 @@ async def verify_answer(
     # --- Layer B: Sandboxed Python/NumPy/SymPy Math Verification ---
     if analysis.needs_math_verification:
         result.math_verification_ran = True
-        code_prompt = (
-            "Write a short, self-contained Python script using only `math`, `numpy`, `sympy`, "
-            "or `json` to independently compute the exact numeric answer(s) to the problem below. "
-            "The LAST line printed MUST be `print(json.dumps({...}))` with rounded floats "
-            "(4 decimals) or exact integers. Output ONLY Python code, no explanation.\n\n"
-            f"Problem: {analysis.original_query}"
-        )
-        try:
-            code_resp = await ai_service.chat(
-                ChatRequest(
-                    messages=[ChatMessage(role="user", content=code_prompt)],
-                    temperature=0.0,
-                    max_tokens=450,
-                    enable_thinking=False,
-                )
+        if precomputed_math is not None:
+            code, ok, stdout = precomputed_math
+        else:
+            code, ok, stdout = await generate_and_run_math_check(
+                query=analysis.original_query,
+                ai_service=ai_service,
+                math_timeout_seconds=math_timeout_seconds,
             )
-            code = _extract_python_code(code_resp.reply)
-            result.math_code = code
-            ok, stdout = execute_safe_math_code(code, timeout_seconds=math_timeout_seconds)
-            result.math_output = stdout
-            if ok and stdout:
-                aligned, discrepancy = _check_numeric_alignment(answer, stdout)
-                result.math_verified = aligned
-                result.math_discrepancy = discrepancy
-            else:
-                result.math_verified = False
-                result.math_discrepancy = stdout
-        except Exception as exc:
-            logger.warning("Math verification failed cleanly: %s", exc)
+        result.math_code = code
+        result.math_output = stdout
+        if ok and stdout:
+            aligned, discrepancy = _check_numeric_alignment(answer, stdout)
+            result.math_verified = aligned
+            result.math_discrepancy = discrepancy
+        else:
             result.math_verified = False
-            result.math_discrepancy = f"Math verification unavailable: {type(exc).__name__}"
+            result.math_discrepancy = stdout
 
     return result

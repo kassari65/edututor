@@ -60,22 +60,6 @@
     ],
   };
 
-  const COMPARE_PRESETS = {
-    machine_learning: [
-      "Giải thích trực giác và cách thiết lập bài toán Support Vector Machine (SVM).",
-      "Viết quy tắc cập nhật Gradient Descent cho Logistic Regression và so sánh với Linear Regression.",
-      "Giải thích Bias-Variance Tradeoff và vai trò của điều chuẩn L2.",
-    ],
-    deep_learning: [
-      "Giải thích bản chất thuật toán lan truyền ngược (Backpropagation) và cách tính gradient từng lớp.",
-      "So sánh hàm kích hoạt ReLU và Sigmoid khi huấn luyện mạng nơ-ron sâu.",
-    ],
-    nlp_llm: [
-      "Giải thích cơ chế Scaled Dot-Product Self-Attention và vai trò của Q, K, V trong Transformer.",
-      "So sánh Word2Vec Skip-Gram và GloVe trong biểu diễn từ nhúng.",
-    ],
-  };
-
   const MONOGRAM_MAP = {
     ml_andrew_ng: "AN",
     ml_kilian_weinberger: "KW",
@@ -118,11 +102,9 @@
     activeSubjectId: "machine_learning",
     activePersonaId: "ml_andrew_ng",
     studyMode: "standard",
-    compareSubjectId: "machine_learning",
     catalogSubjectFilter: "all",
     history: loadSavedHistory(),
     isSending: false,
-    isComparing: false,
     pollTimer: null,
   };
 
@@ -361,15 +343,11 @@
         if (sub && !sub.personas.some((p) => p.persona_id === state.activePersonaId)) {
           state.activePersonaId = sub.personas[0].persona_id;
         }
-        if (!state.subjects.some((s) => s.subject_id === state.compareSubjectId)) {
-          state.compareSubjectId = state.activeSubjectId;
-        }
       }
 
       renderSidebar();
       renderActiveHeader();
       renderStarterQuestions();
-      renderCompareSubjects();
       renderCatalog();
     } catch (err) {
       $("#sidebarSubjectPills").innerHTML = `<div class="rail-placeholder">${escapeHtml(err.message)}</div>`;
@@ -451,21 +429,6 @@
     $("#activeLecturerSub").textContent = persona.inspired_by_source || shortSubjectTitle(sub);
     $("#composerDisclaimer").textContent =
       persona.simulation_disclaimer || "Câu trả lời có dẫn nguồn giáo trình và kiểm chứng phép tính tự động.";
-
-    const notationBar = $("#notationBar");
-    const notationItems = $("#notationItems");
-    const entries = Object.entries(persona.notation_preferences || {}).slice(0, 3);
-    if (entries.length) {
-      notationItems.innerHTML = entries
-        .map(([k, v]) => {
-          const concise = String(v).split(" cho ")[0].split(" khi ")[0].trim();
-          return `<span class="notation-token" title="${escapeHtml(formatNotationLabel(k))}: ${escapeHtml(v)}">${escapeHtml(concise)}</span>`;
-        })
-        .join("");
-      notationBar.classList.remove("hidden");
-    } else {
-      notationBar.classList.add("hidden");
-    }
   }
 
   function renderStarterQuestions() {
@@ -543,7 +506,7 @@
       <section class="welcome-sheet" id="chatWelcome">
         <h1 class="welcome-title" id="welcomeHeading">Hôm nay bạn muốn ôn phần nào?</h1>
         <p class="welcome-lead" id="welcomeDesc">
-          Đặt câu hỏi về khái niệm, biến đổi công thức, bài tập tính tay hoặc dán lời giải của bạn để kiểm tra lỗi theo đúng ký hiệu giáo trình.
+          Đặt câu hỏi về khái niệm, biến đổi công thức, bài tập tính tay hoặc dán lời giải của bạn để kiểm tra lỗi. Với câu hỏi có trong giáo trình, hệ thống sẽ đưa ra 2 cách trả lời để bạn chọn phiên bản phù hợp nhất.
         </p>
         <div class="starter-section">
           <div class="starter-section-label" id="starterSubjectLabel">Gợi ý câu hỏi cho môn đang chọn</div>
@@ -592,11 +555,66 @@
     return row;
   }
 
-  function populateAssistantTurn(row, data, originalQuestion) {
+  function buildReferencesDisclosure(citations) {
+    if (!Array.isArray(citations) || !citations.length) return "";
+    const refItems = citations
+      .map(
+        (c, idx) => `
+        <div class="ref-entry" data-ref-idx="${idx + 1}">
+          <div class="ref-entry-title">[${idx + 1}] ${escapeHtml(c.source_title)}, ${escapeHtml(c.section || c.chapter)}${c.page_start ? ` (trang ${c.page_start})` : ""}</div>
+          <div class="ref-entry-snippet">${escapeHtml(c.snippet)}...</div>
+        </div>
+      `
+      )
+      .join("");
+    return `
+      <details class="disclosure ref-disclosure">
+        <summary>Tài liệu trích dẫn (${citations.length} nguồn)</summary>
+        <div class="disclosure-body">${refItems}</div>
+      </details>
+    `;
+  }
+
+  function buildMathDisclosure(ver) {
+    if (!ver?.math_verification_ran || !ver?.math_output) return "";
+    return `
+      <details class="disclosure">
+        <summary>${ver.math_verified ? "Chi tiết kiểm chứng phép tính bằng Python" : "Kết quả đối chiếu số học"}</summary>
+        <div class="disclosure-body">
+          <div class="math-result-line">Kết quả: <code>${escapeHtml(ver.math_output)}</code></div>
+          ${ver.math_code ? `<pre class="math-code-block">${escapeHtml(ver.math_code)}</pre>` : ""}
+        </div>
+      </details>
+    `;
+  }
+
+  function wireInlineCitations(scopeEl, rootRow) {
+    scopeEl.querySelectorAll(".cite-anchor[data-cite-idx]").forEach((anchor) => {
+      anchor.addEventListener("click", () => {
+        const idx = anchor.dataset.citeIdx;
+        const details = rootRow.querySelector(".ref-disclosure");
+        if (!details) return;
+        details.open = true;
+        const target = details.querySelector(`.ref-entry[data-ref-idx="${idx}"]`);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          target.classList.add("is-highlighted");
+          setTimeout(() => target.classList.remove("is-highlighted"), 2000);
+        }
+      });
+    });
+  }
+
+  function populateAssistantTurn(row, data, citationsOverride = null, dualContext = null) {
+    row.classList.remove("turn-dual");
+    const citations = Array.isArray(citationsOverride) ? citationsOverride : data.citations || [];
     const ver = data.verification;
     const initials = MONOGRAM_MAP[data.persona_id] || "ET";
     const signals = [];
 
+    if (dualContext) {
+      signals.push('<span class="signal-chosen">Đã chọn câu trả lời</span>');
+    }
     if (ver?.math_verification_ran && ver?.math_verified) {
       signals.push('<span class="signal-verified">Đã kiểm chứng phép tính</span>');
     }
@@ -615,12 +633,12 @@
       <div class="md-body"></div>
       <div class="assistant-actions">
         <button type="button" class="msg-action-btn btn-copy-reply">Sao chép lời giải</button>
-        <button type="button" class="msg-action-btn btn-compare-reply">So sánh với giảng viên kia</button>
+        ${dualContext ? '<button type="button" class="msg-action-btn btn-reopen-dual">Xem lại 2 phương án</button>' : ""}
       </div>
     `;
 
     const mdBody = row.querySelector(".md-body");
-    renderRichMarkdown(mdBody, data.answer, true);
+    renderRichMarkdown(mdBody, data.answer, citations.length > 0);
 
     const copyBtn = row.querySelector(".btn-copy-reply");
     copyBtn.addEventListener("click", async () => {
@@ -635,76 +653,124 @@
       }
     });
 
-    const compareBtn = row.querySelector(".btn-compare-reply");
-    compareBtn.addEventListener("click", () => {
-      state.compareSubjectId = data.subject_id || state.activeSubjectId;
-      renderCompareSubjects();
-      $("#compareQuestionInput").value = originalQuestion;
-      switchTab("compare");
-      $("#compareForm").requestSubmit();
-    });
+    if (dualContext) {
+      const reopenBtn = row.querySelector(".btn-reopen-dual");
+      reopenBtn.addEventListener("click", () => {
+        populateDualChoiceTurn(row, dualContext.dualData, dualContext.pickedIndex);
+      });
+    }
 
-    const hasRefs = Array.isArray(data.citations) && data.citations.length > 0;
-    const hasMath = Boolean(ver?.math_verification_ran && ver?.math_output);
-
-    if (hasRefs || hasMath) {
+    const refsHtml = buildReferencesDisclosure(citations);
+    const mathHtml = buildMathDisclosure(ver);
+    if (refsHtml || mathHtml) {
       const extras = document.createElement("div");
       extras.className = "assistant-extras";
-
-      if (hasRefs) {
-        const refItems = data.citations
-          .map(
-            (c, idx) => `
-            <div class="ref-entry" data-ref-idx="${idx + 1}">
-              <div class="ref-entry-title">[${idx + 1}] ${escapeHtml(c.source_title)}, ${escapeHtml(c.section || c.chapter)}${c.page_start ? ` (trang ${c.page_start})` : ""}</div>
-              <div class="ref-entry-snippet">${escapeHtml(c.snippet)}...</div>
-            </div>
-          `
-          )
-          .join("");
-        extras.innerHTML += `
-          <details class="disclosure ref-disclosure">
-            <summary>Tài liệu trích dẫn (${data.citations.length} nguồn)</summary>
-            <div class="disclosure-body">${refItems}</div>
-          </details>
-        `;
-      }
-
-      if (hasMath) {
-        extras.innerHTML += `
-          <details class="disclosure">
-            <summary>${ver.math_verified ? "Chi tiết kiểm chứng phép tính bằng Python" : "Kết quả đối chiếu số học"}</summary>
-            <div class="disclosure-body">
-              <div class="math-result-line">Kết quả: <code>${escapeHtml(ver.math_output)}</code></div>
-              ${ver.math_code ? `<pre class="math-code-block">${escapeHtml(ver.math_code)}</pre>` : ""}
-            </div>
-          </details>
-        `;
-      }
-
+      extras.innerHTML = `${refsHtml}${mathHtml}`;
       row.appendChild(extras);
-
-      // Clicking an inline [1] citation opens and highlights the matching textbook snippet
-      mdBody.querySelectorAll(".cite-anchor[data-cite-idx]").forEach((anchor) => {
-        anchor.addEventListener("click", () => {
-          const idx = anchor.dataset.citeIdx;
-          const details = row.querySelector(".ref-disclosure");
-          if (!details) return;
-          details.open = true;
-          const target = details.querySelector(`.ref-entry[data-ref-idx="${idx}"]`);
-          if (target) {
-            target.scrollIntoView({ behavior: "smooth", block: "nearest" });
-            target.classList.add("is-highlighted");
-            setTimeout(() => target.classList.remove("is-highlighted"), 2000);
-          }
-        });
-      });
+      wireInlineCitations(mdBody, row);
     }
 
     scrollFeedToBottom();
   }
 
+  function populateDualChoiceTurn(row, dualData, previouslyPickedIdx = null) {
+    row.classList.add("turn-dual");
+    const citations = dualData.shared_citations || [];
+    const options = (dualData.options || []).slice(0, 2);
+
+    row.innerHTML = `
+      <div class="dual-choice-bar">
+        <div class="dual-choice-title">Chọn câu trả lời phù hợp với cách học của bạn</div>
+        <div class="dual-choice-meta">Dựa trên ${citations.length} đoạn trích giáo trình</div>
+      </div>
+      <div class="dual-choice-grid">
+        ${options
+          .map((opt, idx) => {
+            const initials = MONOGRAM_MAP[opt.persona_id] || "ET";
+            const ver = opt.verification;
+            const signals = [];
+            if (ver?.math_verification_ran && ver?.math_verified) {
+              signals.push('<span class="signal-verified">Đã kiểm chứng</span>');
+            }
+            if (opt.query_analysis?.intent === "hint") {
+              signals.push('<span class="signal-socratic">Gợi ý</span>');
+            }
+            const isPicked = previouslyPickedIdx === idx;
+            return `
+              <section class="choice-card ${isPicked ? "is-picked" : ""}" data-option-idx="${idx}">
+                <header class="choice-card-head">
+                  <div class="assistant-identity">
+                    <span class="assistant-badge" aria-hidden="true">${escapeHtml(initials)}</span>
+                    <span class="assistant-name">${escapeHtml(opt.persona_display_name)}</span>
+                  </div>
+                  <div class="assistant-signals">${signals.join("")}</div>
+                </header>
+                <div class="choice-card-body md-body"></div>
+                ${buildMathDisclosure(ver) ? `<div class="choice-card-math">${buildMathDisclosure(ver)}</div>` : ""}
+                <footer class="choice-card-foot">
+                  <button type="button" class="primary-btn btn-pick-option" data-pick-idx="${idx}">
+                    ${isPicked ? "Đang chọn phương án này" : "Chọn câu trả lời này"}
+                  </button>
+                  <button type="button" class="msg-action-btn btn-copy-option" data-copy-idx="${idx}">Sao chép</button>
+                </footer>
+              </section>
+            `;
+          })
+          .join("")}
+      </div>
+    `;
+
+    const refsHtml = buildReferencesDisclosure(citations);
+    if (refsHtml) {
+      const extras = document.createElement("div");
+      extras.className = "assistant-extras";
+      extras.innerHTML = refsHtml;
+      row.appendChild(extras);
+    }
+
+    row.querySelectorAll(".choice-card").forEach((card) => {
+      const idx = Number(card.dataset.optionIdx);
+      const opt = options[idx];
+      const mdBody = card.querySelector(".md-body");
+      renderRichMarkdown(mdBody, opt.answer, citations.length > 0);
+      wireInlineCitations(mdBody, row);
+    });
+
+    row.querySelectorAll(".btn-pick-option").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.pickIdx);
+        const chosen = options[idx];
+        if (!chosen) return;
+        if (chosen.persona_id && chosen.persona_id !== state.activePersonaId) {
+          state.activePersonaId = chosen.persona_id;
+          renderSidebar();
+          renderActiveHeader();
+        }
+        populateAssistantTurn(row, chosen, citations, { dualData, pickedIndex: idx });
+      });
+    });
+
+    row.querySelectorAll(".btn-copy-option").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const opt = options[Number(btn.dataset.copyIdx)];
+        if (!opt) return;
+        try {
+          await copyText(opt.answer || "");
+          btn.textContent = "Đã sao chép";
+          setTimeout(() => {
+            btn.textContent = "Sao chép";
+          }, 1800);
+        } catch (_err) {
+          btn.textContent = "Không sao chép được";
+        }
+      });
+    });
+
+    scrollFeedToBottom();
+  }
+
   function populateErrorTurn(row, errorMessage, rawQuestion) {
+    row.classList.remove("turn-dual");
     row.innerHTML = `
       <div class="error-card" role="alert">
         <div>
@@ -739,7 +805,7 @@
 
     const loadingRow = appendLoadingTurn(persona);
     try {
-      const data = await apiFetch("/api/v1/tutor/chat", {
+      const data = await apiFetch("/api/v1/tutor/chat/adaptive", {
         method: "POST",
         body: JSON.stringify({
           subject_id: state.activeSubjectId,
@@ -752,7 +818,13 @@
           run_verification: state.studyMode !== "fast",
         }),
       });
-      populateAssistantTurn(loadingRow, data, rawQuestion);
+      if (data.mode === "dual" && Array.isArray(data.options) && data.options.length >= 2) {
+        populateDualChoiceTurn(loadingRow, data);
+      } else if (Array.isArray(data.options) && data.options.length >= 1) {
+        populateAssistantTurn(loadingRow, data.options[0], data.shared_citations || []);
+      } else {
+        throw new Error("Máy chủ không trả về nội dung câu trả lời");
+      }
     } catch (err) {
       populateErrorTurn(loadingRow, err.message, rawQuestion);
     } finally {
@@ -772,135 +844,7 @@
     await sendChatQuestion(rawQuestion);
   }
 
-  // ---------- VIEW 2: Compare Two Lecturers ----------
-  function renderCompareSubjects() {
-    const box = $("#compareSubjectPills");
-    box.innerHTML = state.subjects
-      .map(
-        (s) => `
-        <button
-          type="button"
-          class="subject-filter ${s.subject_id === state.compareSubjectId ? "active" : ""}"
-          data-cmp-sid="${escapeHtml(s.subject_id)}"
-        >
-          ${escapeHtml(shortSubjectTitle(s))}
-        </button>
-      `
-      )
-      .join("");
-
-    $$("[data-cmp-sid]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.compareSubjectId = btn.dataset.cmpSid;
-        renderCompareSubjects();
-        renderComparePresets();
-      });
-    });
-    renderComparePresets();
-  }
-
-  function renderComparePresets() {
-    const items = COMPARE_PRESETS[state.compareSubjectId] || [];
-    const input = $("#compareQuestionInput");
-    const current = input.value.trim();
-    const allPresets = Object.values(COMPARE_PRESETS).flat();
-    if (items.length && (!current || allPresets.includes(current))) {
-      input.value = items[0];
-    }
-    $("#comparePresets").innerHTML = items
-      .map(
-        (q, idx) =>
-          `<button type="button" class="preset-btn" data-cp-idx="${idx}">${escapeHtml(q)}</button>`
-      )
-      .join("");
-
-    $$("[data-cp-idx]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        $("#compareQuestionInput").value = items[Number(btn.dataset.cpIdx)];
-        $("#compareQuestionInput").focus();
-      });
-    });
-  }
-
-  async function handleCompareSubmit(evt) {
-    evt.preventDefault();
-    if (state.isComparing) return;
-    const question = $("#compareQuestionInput").value.trim();
-    if (!question) return;
-
-    state.isComparing = true;
-    $("#compareRunBtn").disabled = true;
-    $("#compareRefsBox").classList.add("hidden");
-    $("#compareResultsGrid").innerHTML = `
-      <div class="empty-prompt">
-        <span class="thinking-row">
-          <span class="spinner" aria-hidden="true"></span>
-          <span>Đang lấy lời giải song song từ hai giảng viên...</span>
-        </span>
-      </div>
-    `;
-
-    try {
-      const data = await apiFetch("/api/v1/tutor/compare", {
-        method: "POST",
-        body: JSON.stringify({
-          subject_id: state.compareSubjectId,
-          question,
-          pipeline_mode: "M5",
-          temperature: 0.3,
-          max_tokens: 1600,
-          run_verification: false,
-        }),
-      });
-
-      const grid = $("#compareResultsGrid");
-      grid.innerHTML = "";
-      for (const res of data.results) {
-        const card = document.createElement("article");
-        card.className = "compare-sheet";
-        card.innerHTML = `
-          <header class="compare-sheet-head">
-            <h2>${escapeHtml(res.persona_display_name)}</h2>
-            <div class="compare-sheet-disclaimer">${escapeHtml(res.simulation_disclaimer || "")}</div>
-          </header>
-          <div class="compare-sheet-body md-body"></div>
-        `;
-        renderRichMarkdown(card.querySelector(".md-body"), res.answer, false);
-        grid.appendChild(card);
-      }
-
-      if (data.shared_citations?.length) {
-        const refBox = $("#compareRefsBox");
-        refBox.classList.remove("hidden");
-        refBox.innerHTML = `
-          <h3 class="shared-refs-title">Nguồn giáo trình chung hai giảng viên cùng sử dụng (${data.shared_citations.length} đoạn trích)</h3>
-          <div class="disclosure-body" style="padding:0">
-            ${data.shared_citations
-              .map(
-                (c, i) => `
-                <div class="ref-entry">
-                  <div class="ref-entry-title">[${i + 1}] ${escapeHtml(c.source_title)}, ${escapeHtml(c.section || c.chapter)}${c.page_start ? ` (trang ${c.page_start})` : ""}</div>
-                  <div class="ref-entry-snippet">${escapeHtml(c.snippet)}...</div>
-                </div>
-              `
-              )
-              .join("")}
-          </div>
-        `;
-      }
-    } catch (err) {
-      $("#compareResultsGrid").innerHTML = `
-        <div class="error-card" style="grid-column:1/-1" role="alert">
-          <div><strong>Không thể so sánh:</strong> ${escapeHtml(err.message)}. Thử gửi lại sau vài giây.</div>
-        </div>
-      `;
-    } finally {
-      state.isComparing = false;
-      $("#compareRunBtn").disabled = false;
-    }
-  }
-
-  // ---------- VIEW 3: Syllabus & Lecturers Directory ----------
+  // ---------- VIEW 2: Syllabus & Lecturers Directory ----------
   function renderCatalog() {
     const list = $("#catalogList");
     const visibleSubjects = state.subjects.filter(
@@ -1023,12 +967,6 @@
 
     $("#bannerRetryBtn").addEventListener("click", () => loadSubjects());
 
-    $("#quickCompareBtn").addEventListener("click", () => {
-      state.compareSubjectId = state.activeSubjectId;
-      renderCompareSubjects();
-      switchTab("compare");
-    });
-
     $$("#studyModeSelector .mode-option").forEach((btn) => {
       btn.addEventListener("click", () => {
         $$("#studyModeSelector .mode-option").forEach((b) => {
@@ -1062,8 +1000,6 @@
         $("#chatForm").requestSubmit();
       }
     });
-
-    $("#compareForm").addEventListener("submit", handleCompareSubmit);
   }
 
   async function init() {

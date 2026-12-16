@@ -62,13 +62,15 @@ class _BM25SubjectIndex:
             if sc <= 0.0:
                 break
             doc = self.docs[idx]
+            meta = dict(doc["metadata"])
+            meta["bm25_score"] = round(sc, 4)
             results.append(
                 RetrievedChunk(
                     item_id=doc["chunk_id"],
                     content=doc["content"],
                     score=sc,
                     channel="bm25",
-                    metadata=doc["metadata"],
+                    metadata=meta,
                 )
             )
         return results
@@ -250,6 +252,7 @@ class DualVectorStore:
             payload = dict(pt.payload or {})
             content = str(payload.pop("content", ""))
             chunk_id = str(payload.get("chunk_id", pt.id))
+            payload["dense_score"] = round(float(pt.score), 4)
             results.append(
                 RetrievedChunk(
                     item_id=chunk_id,
