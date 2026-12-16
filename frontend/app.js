@@ -7,7 +7,7 @@
     machine_learning: [
       {
         kind: "Bài tập tính tay",
-        q: "Trong SVM có siêu phẳng chuẩn hóa w = [3, 4], b = -1. Tính khoảng cách lề hình học γ = 1 / ||w||_2 và độ rộng toàn phần 2 / ||w||_2.",
+        q: "Trong SVM có siêu phẳng chuẩn hóa $\\mathbf{w} = [3, 4]$, $b = -1$. Tính khoảng cách lề hình học $\\gamma = \\frac{1}{\\|\\mathbf{w}\\|_2}$ và độ rộng toàn phần $\\frac{2}{\\|\\mathbf{w}\\|_2}$.",
       },
       {
         kind: "Phân biệt khái niệm",
@@ -15,21 +15,21 @@
       },
       {
         kind: "Gợi ý từng bước",
-        q: "Em đang làm bài tối ưu hóa SVM có ràng buộc y_i(w^T x_i + b) >= 1 nhưng chưa biết bước đầu chuyển sang bài toán đối ngẫu. Gợi ý giúp em chứ đừng giải hết nhé.",
+        q: "Em đang làm bài tối ưu hóa SVM có ràng buộc $y_i(\\mathbf{w}^\\top \\mathbf{x}_i + b) \\ge 1$ nhưng chưa biết bước đầu chuyển sang bài toán đối ngẫu. Gợi ý giúp em chứ đừng giải hết nhé.",
       },
       {
         kind: "Kiểm tra bài làm",
-        q: "Em cập nhật Gradient Descent để tối thiểu hóa J(θ) bằng công thức θ := θ + α ∇J(θ) nhưng thấy hàm mất mát cứ tăng mãi. Em sai ở đâu?",
+        q: "Em cập nhật Gradient Descent để tối thiểu hóa $J(\\theta)$ bằng công thức $\\theta := \\theta + \\alpha \\nabla J(\\theta)$ nhưng thấy hàm mất mát cứ tăng mãi. Em sai ở đâu?",
       },
     ],
     deep_learning: [
       {
         kind: "Bài tập tính tay",
-        q: "Một lớp Conv2D nhận ảnh đầu vào 32x32, kernel F = 5x5, padding P = 2, stride S = 1. Tính kích thước đầu ra và tổng số tham số nếu có 3 kênh vào, 16 bộ lọc ra.",
+        q: "Một lớp Conv2D nhận ảnh đầu vào $32 \\times 32$, kernel $F = 5 \\times 5$, padding $P = 2$, stride $S = 1$. Tính kích thước đầu ra và tổng số tham số nếu có $3$ kênh vào, $16$ bộ lọc ra.",
       },
       {
         kind: "Lan truyền ngược",
-        q: "Cho biểu thức f(x, y, z) = (x + y) * z tại x = -2, y = 5, z = -4. Thực hiện forward pass và backward pass để tính f, df/dx, df/dy, df/dz.",
+        q: "Cho biểu thức $f(x, y, z) = (x + y)z$ tại $x = -2$, $y = 5$, $z = -4$. Thực hiện forward pass và backward pass để tính $f$, $\\frac{\\partial f}{\\partial x}$, $\\frac{\\partial f}{\\partial y}$, $\\frac{\\partial f}{\\partial z}$.",
       },
       {
         kind: "Giải thích cơ chế",
@@ -37,21 +37,21 @@
       },
       {
         kind: "Kiểm tra lỗi",
-        q: "Em khởi tạo toàn bộ trọng số W của mạng MLP nhiều lớp bằng 0 rồi train bằng SGD nhưng mạng không học được. Em sai ở đâu?",
+        q: "Em khởi tạo toàn bộ trọng số $\\mathbf{W}$ của mạng MLP nhiều lớp bằng $0$ rồi train bằng SGD nhưng mạng không học được. Em sai ở đâu?",
       },
     ],
     nlp_llm: [
       {
         kind: "Bài tập tính tay",
-        q: "Một mô hình ngôn ngữ gán xác suất cho 3 token của một câu lần lượt là 0.5, 0.25 và 0.125. Tính Perplexity của câu này.",
+        q: "Một mô hình ngôn ngữ gán xác suất cho $3$ token của một câu lần lượt là $0.5$, $0.25$ và $0.125$. Tính Perplexity của câu này.",
       },
       {
         kind: "Cơ chế Attention",
-        q: "Trong Scaled Dot-Product Attention, tại sao phải chia tích vô hướng Q K^T cho căn bậc hai của d_k (√d_k)?",
+        q: "Trong Scaled Dot-Product Attention, tại sao phải chia tích vô hướng $QK^\\top$ cho $\\sqrt{d_k}$?",
       },
       {
         kind: "Gợi ý trực quan",
-        q: "Em hơi mơ hồ vai trò khác nhau của Query, Key và Value trong Attention. Gợi ý bằng một ví dụ trực quan chứ đừng giải hết nhé.",
+        q: "Em hơi mơ hồ vai trò khác nhau của Query ($Q$), Key ($K$) và Value ($V$) trong Attention. Gợi ý bằng một ví dụ trực quan chứ đừng giải hết nhé.",
       },
       {
         kind: "So sánh kiến trúc",
@@ -163,6 +163,43 @@
     return NOTATION_LABELS[key] || key.replace(/_/g, " ");
   }
 
+  function renderInlineMath(container) {
+    if (!container || typeof window.renderMathInElement !== "function") return;
+    try {
+      window.renderMathInElement(container, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "$", right: "$", display: false },
+          { left: "\\(", right: "\\)", display: false },
+          { left: "\\[", right: "\\]", display: true },
+        ],
+        throwOnError: false,
+      });
+    } catch (_err) {
+      // Keep legible fallback text if KaTeX hits malformed syntax
+    }
+  }
+
+  function formatPlainMathPreview(str) {
+    return String(str || "")
+      .replace(/\\mathbf\{([^}]+)\}/g, "$1")
+      .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, "$1/$2")
+      .replace(/\\sqrt\{([^}]+)\}/g, "√($1)")
+      .replace(/\\partial\s*/g, "∂")
+      .replace(/\\nabla\s*/g, "∇")
+      .replace(/\\gamma/g, "γ")
+      .replace(/\\theta/g, "θ")
+      .replace(/\\alpha/g, "α")
+      .replace(/\\top/g, "ᵀ")
+      .replace(/\\ge/g, "≥")
+      .replace(/\\le/g, "≤")
+      .replace(/\\times/g, "×")
+      .replace(/\\\|/g, "‖")
+      .replace(/\$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
   function renderRichMarkdown(container, markdownText, interactiveCitations = false) {
     const raw = String(markdownText || "");
     if (window.marked && typeof window.marked.parse === "function") {
@@ -189,21 +226,7 @@
       container.innerHTML = escapeHtml(raw).replace(/\n/g, "<br>");
     }
 
-    if (typeof window.renderMathInElement === "function") {
-      try {
-        window.renderMathInElement(container, {
-          delimiters: [
-            { left: "$$", right: "$$", display: true },
-            { left: "$", right: "$", display: false },
-            { left: "\\(", right: "\\)", display: false },
-            { left: "\\[", right: "\\]", display: true },
-          ],
-          throwOnError: false,
-        });
-      } catch (_err) {
-        // Keep legible fallback text if KaTeX hits malformed syntax
-      }
-    }
+    renderInlineMath(container);
   }
 
   async function copyText(text) {
@@ -452,6 +475,7 @@
       `
       )
       .join("");
+    renderInlineMath(grid);
 
     $$(".starter-item").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -471,10 +495,10 @@
       return;
     }
     box.innerHTML = state.history
-      .map(
-        (item, idx) =>
-          `<button type="button" class="history-item" data-hidx="${idx}" title="${escapeHtml(item.q)}">${escapeHtml(item.q)}</button>`
-      )
+      .map((item, idx) => {
+        const preview = formatPlainMathPreview(item.q);
+        return `<button type="button" class="history-item" data-hidx="${idx}" title="${escapeHtml(preview)}">${escapeHtml(preview)}</button>`;
+      })
       .join("");
 
     $$(".history-item").forEach((btn) => {
@@ -530,6 +554,7 @@
     const row = document.createElement("article");
     row.className = "turn turn-user";
     row.innerHTML = `<div class="user-bubble">${escapeHtml(text)}</div>`;
+    renderInlineMath(row.querySelector(".user-bubble"));
     $("#chatColumn").appendChild(row);
     scrollFeedToBottom();
   }
@@ -916,6 +941,7 @@
         `;
       })
       .join("");
+    renderInlineMath(list);
 
     $$(".btn-start-lecturer").forEach((btn) => {
       btn.addEventListener("click", () => {

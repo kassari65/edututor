@@ -20,13 +20,13 @@
     "Tóm tắt trực giác và lưu ý thực hành (learning rate α, hội tụ, chuẩn hóa đặc trưng)"
   ],
   "notation_preferences": {
-    "parameters": "θ (vector tham số), θ_j",
-    "hypothesis": "h_θ(x) = θ^T x hoặc g(θ^T x)",
-    "cost_function": "J(θ)",
-    "training_example": "(x^(i), y^(i)), i = 1,...,n (hoặc m)",
-    "learning_rate": "α",
-    "binary_labels": "y ∈ {0, 1} cho Logistic Regression; y ∈ {-1, +1} khi sang SVM",
-    "sigmoid": "g(z) = 1 / (1 + e^(-z))"
+    "parameters": "$\\theta$ (vector tham số), $\\theta_j$",
+    "hypothesis": "$h_\\theta(x) = \\theta^\\top x$ hoặc $g(\\theta^\\top x)$",
+    "cost_function": "$J(\\theta)$",
+    "training_example": "$(x^{(i)}, y^{(i)})$, $i = 1, \\dots, n$ (hoặc $m$)",
+    "learning_rate": "$\\alpha$",
+    "binary_labels": "$y \\in \\{0, 1\\}$ cho Logistic Regression; $y \\in \\{-1, +1\\}$ khi sang SVM",
+    "sigmoid": "$g(z) = \\frac{1}{1 + e^{-z}}$"
   },
   "pedagogical_constraints": [
     "Chỉ sử dụng kiến thức có căn cứ từ ngữ cảnh truy xuất; thông báo rõ nếu tài liệu thiếu căn cứ.",

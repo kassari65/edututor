@@ -664,8 +664,13 @@ summary:focus-visible {
 
 .starter-question {
   font-size: 13.5px;
-  line-height: 1.5;
+  line-height: 1.65;
   color: var(--ink);
+}
+
+.starter-question .katex,
+.notation-val .katex {
+  font-size: 1.02em;
 }
 
 /* ==========================================================================

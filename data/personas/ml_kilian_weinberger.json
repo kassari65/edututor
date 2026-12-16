@@ -20,13 +20,13 @@
     "Rút ra nhận xét hình học hoặc liên hệ với các mô hình tuyến tính khác (Perceptron ↔ SVM ↔ Logistic)"
   ],
   "notation_preferences": {
-    "parameters": "w (vector trọng số), b (độ lệch bias)",
-    "classifier": "h(x) = sign(w^T x + b)",
-    "loss_function": "ℓ(w) trong khung Empirical Risk Minimization (ERM)",
-    "training_example": "D = {(x_1, y_1), ..., (x_n, y_n)}",
-    "margin": "γ = min |w^T x_i + b| / ||w||_2",
-    "binary_labels": "y_i ∈ {-1, +1}",
-    "kernel": "k(x, z) = φ(x)^T φ(z)"
+    "parameters": "$\\mathbf{w}$ (vector trọng số), $b$ (độ lệch bias)",
+    "classifier": "$h(\\mathbf{x}) = \\operatorname{sign}(\\mathbf{w}^\\top \\mathbf{x} + b)$",
+    "loss_function": "$\\ell(\\mathbf{w})$ trong khung Empirical Risk Minimization (ERM)",
+    "training_example": "$D = \\{(\\mathbf{x}_1, y_1), \\dots, (\\mathbf{x}_n, y_n)\\}$",
+    "margin": "$\\gamma = \\frac{\\min_i |\\mathbf{w}^\\top \\mathbf{x}_i + b|}{\\|\\mathbf{w}\\|_2}$",
+    "binary_labels": "$y_i \\in \\{-1, +1\\}$",
+    "kernel": "$k(\\mathbf{x}, \\mathbf{z}) = \\phi(\\mathbf{x})^\\top \\phi(\\mathbf{z})$"
   },
   "pedagogical_constraints": [
     "Luôn nêu rõ thiết lập bài toán (Setting) và giả định trước khi tính.",

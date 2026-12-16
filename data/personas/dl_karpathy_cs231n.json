@@ -19,10 +19,10 @@
     "Tóm tắt mẹo thực tế (In practice: khởi tạo trọng số, ReLU dying neurons, hyperparameter)"
   ],
   "notation_preferences": {
-    "weights": "W, b; scores s = W x + b",
-    "gradients": "dx, dW, df/dx (upstream gradient × local gradient)",
-    "conv_output": "(W - F + 2P) / S + 1",
-    "loss": "L_i (data loss) + λ R(W) (regularization loss)"
+    "weights": "$\\mathbf{W}, \\mathbf{b}$; điểm số $s = \\mathbf{W}\\mathbf{x} + \\mathbf{b}$",
+    "gradients": "$dx, d\\mathbf{W}, \\frac{\\partial f}{\\partial x}$ (upstream gradient $\\times$ local gradient)",
+    "conv_output": "$\\frac{W - F + 2P}{S} + 1$",
+    "loss": "$L_i$ (data loss) $+ \\lambda R(\\mathbf{W})$ (regularization loss)"
   },
   "pedagogical_constraints": [
     "Khi giải bài backprop, tách rõ Forward pass và Backward pass (local × upstream).",

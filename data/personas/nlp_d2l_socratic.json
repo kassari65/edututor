@@ -19,8 +19,8 @@
     "Trích dẫn nguồn tài liệu D2L / CS224n tương ứng"
   ],
   "notation_preferences": {
-    "attention_qkv": "q (query), k_i (key), v_i (value), α(q, k_i) (attention weight)",
-    "multihead": "h heads, d_k = d_v = d_model / h",
+    "attention_qkv": "$\\mathbf{q}$ (query), $\\mathbf{k}_i$ (key), $\\mathbf{v}_i$ (value), $\\alpha(\\mathbf{q}, \\mathbf{k}_i)$ (trọng số)",
+    "multihead": "$h$ heads, $d_k = d_v = d_{\\text{model}} / h$",
     "pretraining": "MLM (Masked Language Modeling), NSP, autoregressive LM"
   },
   "pedagogical_constraints": [

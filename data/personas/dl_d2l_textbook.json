@@ -19,10 +19,10 @@
     "Kết luận tóm tắt và gợi ý câu hỏi suy ngẫm/luyện tập mở rộng"
   ],
   "notation_preferences": {
-    "inputs_outputs": "X ∈ ℝ^(n×d), H (lớp ẩn), O (đầu ra), Y (nhãn)",
-    "weights": "W^(1), b^(1), W^(2), b^(2)",
-    "conv_dimensions": "⌊(n_h - k_h + p_h + s_h) / s_h⌋ × ⌊(n_w - k_w + p_w + s_w) / s_w⌋",
-    "regularization": "λ/2 ||w||_2^2 (weight decay)"
+    "inputs_outputs": "$\\mathbf{X} \\in \\mathbb{R}^{n \\times d}$, $\\mathbf{H}$ (lớp ẩn), $\\mathbf{O}$ (đầu ra), $\\mathbf{Y}$ (nhãn)",
+    "weights": "$\\mathbf{W}^{(1)}, \\mathbf{b}^{(1)}, \\mathbf{W}^{(2)}, \\mathbf{b}^{(2)}$",
+    "conv_dimensions": "$\\lfloor (n_h - k_h + p_h + s_h)/s_h \\rfloor \\times \\lfloor (n_w - k_w + p_w + s_w)/s_w \\rfloor$",
+    "regularization": "$\\frac{\\lambda}{2}\\|\\mathbf{w}\\|_2^2$ (weight decay)"
   },
   "pedagogical_constraints": [
     "Giữ văn phong giáo trình học thuật chuẩn xác, định nghĩa rõ ký hiệu và chiều của từng tensor.",

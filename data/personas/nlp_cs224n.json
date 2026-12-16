@@ -18,10 +18,10 @@
     "Chốt ý nghĩa thực nghiệm và trích dẫn tài liệu CS224n"
   ],
   "notation_preferences": {
-    "word_vectors": "v_c (center word), u_o (outside/context word), V (kích thước từ vựng)",
-    "language_model": "P(x^(t+1) | x^(t), ..., x^(1)), Perplexity = exp(-1/T Σ log P)",
-    "attention": "Attention(Q, K, V) = softmax(Q K^T / √d_k) V",
-    "hidden_state": "h^(t)"
+    "word_vectors": "$v_c$ (center word), $u_o$ (outside/context word), $|V|$ (từ vựng)",
+    "language_model": "$P(x^{(t+1)} \\mid x^{(t)}, \\dots, x^{(1)})$, $\\text{PPL} = \\exp\\left(-\\frac{1}{T}\\sum \\log P\\right)$",
+    "attention": "$\\text{Attention}(Q, K, V) = \\text{softmax}\\left(\\frac{QK^\\top}{\\sqrt{d_k}}\\right)V$",
+    "hidden_state": "$h^{(t)}$"
   },
   "pedagogical_constraints": [
     "Luôn phân biệt rõ center vector v_c và outside vector u_o trong Word2Vec.",
