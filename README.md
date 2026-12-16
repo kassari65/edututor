@@ -2,7 +2,7 @@
 
 **Live Demo:** https://edututor-ai-ht15.onrender.com
 
-Backend REST API và giao diện web **EduTutor** — trợ giảng AI cá nhân hóa theo phong cách giảng viên dựa trên **Dual-Retrieval RAG & Persona Modeling**, hỗ trợ đối chiếu công thức bằng Python/NumPy và **Evaluation Dashboard (M1–M5)**.
+Backend REST API và giao diện web **EduTutor** — trợ giảng AI cá nhân hóa theo phong cách giảng viên dựa trên **Dual-Retrieval RAG & Persona Modeling**, hỗ trợ đối chiếu công thức bằng Python/NumPy và **bộ đánh giá tự động (M1–M5)**.
 
 Hệ thống hỗ trợ chạy **LLM (`qwen3:8b`)** và **Embedding (`bge-m3`)** local qua Ollama hoặc chuyển sang **Google Gemini API** trên Cloud, đi kèm lớp API Gateway chuẩn production:
 
@@ -18,7 +18,7 @@ Hệ thống hỗ trợ chạy **LLM (`qwen3:8b`)** và **Embedding (`bge-m3`)**
 ## 1. Kiến trúc luồng API
 
 ```text
-Web Frontend (Trợ giảng Chat · So sánh 2 Giảng viên · Giáo trình · Đánh giá hệ thống)
+Web Frontend (Trợ giảng Chat · So sánh 2 Giảng viên · Giáo trình)
         │  HTTPS
         ▼
 FastAPI Backend (CORS + Rate Limit + Dual-Retrieval RAG + Math Verifier + Telemetry)
@@ -80,7 +80,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 | `GET` | `/api/v1/tutor/subjects` | Danh sách 3 môn AI, 6 persona giảng viên và số chunk đã index |
 | `POST` | `/api/v1/tutor/chat` | Dual-Retrieval Persona-Aware RAG (`M1`–`M5`) + Groundedness & Code Math Verification |
 | `POST` | `/api/v1/tutor/compare` | So sánh 2 Persona giảng viên song song trên cùng 1 Knowledge Context |
-| `GET` | `/api/v1/eval/summary` | Báo cáo benchmark `M1`–`M5`, phân vị độ trễ và live runtime telemetry cho Evaluation Dashboard |
+| `GET` | `/api/v1/eval/summary` | Báo cáo benchmark `M1`–`M5`, phân vị độ trễ và live runtime telemetry |
 
 ### Ví dụ gọi API bằng `curl`
 
