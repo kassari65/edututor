@@ -1,4 +1,4 @@
-# EEduTutor – Personalized AI Learning Assistant.
+# EduTutor – Personalized AI Learning Assistant.
 
 **Live Demo:** https://edututor-ai-ht15.onrender.com
 
