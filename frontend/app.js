@@ -412,34 +412,6 @@
         switchTab("chat");
       });
     });
-
-    const sub = getActiveSubject();
-    const lecBox = $("#sidebarLecturerList");
-    if (!sub) return;
-    lecBox.innerHTML = sub.personas
-      .map((p) => {
-        const shortSource = (p.inspired_by_source || "").split("(")[0].trim();
-        return `
-          <button
-            type="button"
-            class="lecturer-item ${p.persona_id === state.activePersonaId ? "active" : ""}"
-            data-pid="${escapeHtml(p.persona_id)}"
-          >
-            <div class="lecturer-item-name">${escapeHtml(p.display_name)}</div>
-            <div class="lecturer-item-source">${escapeHtml(shortSource)}</div>
-          </button>
-        `;
-      })
-      .join("");
-
-    $$(".lecturer-item").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.activePersonaId = btn.dataset.pid;
-        renderSidebar();
-        renderActiveHeader();
-        switchTab("chat");
-      });
-    });
   }
 
   function renderActiveHeader() {
@@ -705,7 +677,7 @@
 
     row.innerHTML = `
       <div class="dual-choice-bar">
-        <div class="dual-choice-title">Chọn câu trả lời phù hợp với cách học của bạn</div>
+        <div class="dual-choice-title">Chọn câu trả lời phù hợp với bạn</div>
         <div class="dual-choice-meta">Dựa trên ${citations.length} đoạn trích giáo trình</div>
       </div>
       <div class="dual-choice-grid">
