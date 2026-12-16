@@ -69,6 +69,21 @@
     nlp_d2l_socratic: "SC",
   };
 
+  const SUBJECT_HEADER_META = {
+    machine_learning: {
+      monogram: "ML",
+      subtitle: "Giáo trình Stanford CS229 & Cornell CS4780",
+    },
+    deep_learning: {
+      monogram: "DL",
+      subtitle: "Giáo trình Stanford CS231n & Dive into Deep Learning (D2L)",
+    },
+    nlp_llm: {
+      monogram: "NLP",
+      subtitle: "Giáo trình Stanford CS224n & Dive into Deep Learning (D2L)",
+    },
+  };
+
   const NOTATION_LABELS = {
     parameters: "Tham số",
     hypothesis: "Giả thuyết",
@@ -416,14 +431,17 @@
 
   function renderActiveHeader() {
     const sub = getActiveSubject();
-    const persona = getActivePersona();
-    if (!sub || !persona) return;
+    if (!sub) return;
+    const meta = SUBJECT_HEADER_META[sub.subject_id] || {
+      monogram: "ET",
+      subtitle: sub.description || "",
+    };
 
-    $("#activeLecturerAvatar").textContent = MONOGRAM_MAP[persona.persona_id] || "ET";
-    $("#activeLecturerName").textContent = persona.display_name;
-    $("#activeLecturerSub").textContent = persona.inspired_by_source || shortSubjectTitle(sub);
+    $("#activeLecturerAvatar").textContent = meta.monogram;
+    $("#activeLecturerName").textContent = sub.display_name_vi || sub.display_name;
+    $("#activeLecturerSub").textContent = meta.subtitle;
     $("#composerDisclaimer").textContent =
-      persona.simulation_disclaimer || "Câu trả lời có dẫn nguồn giáo trình và kiểm chứng phép tính tự động.";
+      "Câu trả lời có dẫn nguồn giáo trình và kiểm chứng phép tính tự động bằng Python.";
   }
 
   function renderStarterQuestions() {
@@ -531,15 +549,15 @@
     scrollFeedToBottom();
   }
 
-  function appendLoadingTurn(persona) {
+  function appendLoadingTurn(subject) {
     const row = document.createElement("article");
     row.className = "turn turn-assistant";
-    const initials = MONOGRAM_MAP[persona?.persona_id] || "ET";
+    const meta = SUBJECT_HEADER_META[subject?.subject_id] || { monogram: "ET" };
     row.innerHTML = `
       <div class="assistant-head">
         <div class="assistant-identity">
-          <span class="assistant-badge" aria-hidden="true">${escapeHtml(initials)}</span>
-          <span class="assistant-name">${escapeHtml(persona?.display_name || "Trợ giảng")}</span>
+          <span class="assistant-badge" aria-hidden="true">${escapeHtml(meta.monogram)}</span>
+          <span class="assistant-name">${escapeHtml(subject?.display_name_vi || subject?.display_name || "EduTutor")}</span>
         </div>
       </div>
       <div class="thinking-row">
@@ -786,7 +804,7 @@
   async function sendChatQuestion(rawQuestion, { skipUserEcho = false } = {}) {
     if (state.isSending || !rawQuestion.trim()) return;
 
-    const persona = getActivePersona();
+    const subject = getActiveSubject();
     if (!skipUserEcho) {
       appendUserTurn(rawQuestion);
       addHistoryEntry(rawQuestion, state.activeSubjectId, state.activePersonaId);
@@ -800,7 +818,7 @@
         ? `${rawQuestion}\n(Hãy gợi ý từng bước để em tự suy nghĩ, đừng đưa ngay đáp án cuối.)`
         : rawQuestion;
 
-    const loadingRow = appendLoadingTurn(persona);
+    const loadingRow = appendLoadingTurn(subject);
     try {
       const data = await apiFetch("/api/v1/tutor/chat/adaptive", {
         method: "POST",
